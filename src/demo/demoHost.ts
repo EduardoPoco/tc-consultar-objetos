@@ -54,6 +54,7 @@ export function createDemoHost(options: DemoHostOptions): DemoHost {
       labelsTotal: visible.length,
       labelsCancelled: false,
       selectionId,
+      modelEpoch: 0,
       error,
       connectionFailed: false,
     };

@@ -76,6 +76,7 @@ const emptySnapshot = (): HostSnapshot => ({
   labelsTotal: 0,
   labelsCancelled: false,
   selectionId: 0,
+  modelEpoch: 0,
   error: "",
   connectionFailed: false,
 });
@@ -86,6 +87,8 @@ export async function createTrimbleHost(connection?: WorkspaceConnection): Promi
   let selectionId = 0;
   let cancelFlag = false;
   let labelJob = 0;
+  let labelEpoch = 0;
+  let catalogEpoch = 0;
   let activeLabelJob = 0;
   let labelCancel = false;
   let labelingActive = false;
@@ -104,10 +107,25 @@ export async function createTrimbleHost(connection?: WorkspaceConnection): Promi
 
   const onEvent = (event: string, data: unknown) => {
     if (event === "viewer.onModelReset") {
+      // Runtime ids are reused by the newly loaded model. Forget anything keyed by them
+      // and do not delete markups: those ids may already belong to the new model.
+      labelEpoch += 1;
+      labelJob += 1;
+      labelCancel = true;
+      ticket += 1;
+      catalogEpoch += 1;
+      catalogCache.clear();
+      gate.invalidate();
       labelIds = [];
       labels = [];
-      snapshot = { ...snapshot, labels: [], isolated: false, isolatedRuntimeIds: [], highlightColor: null, objectColors: {} };
+      snapshot = {
+        ...emptySnapshot(),
+        loading: true,
+        error: "",
+        modelEpoch: catalogEpoch,
+      };
       notify();
+      void reloadAfterReset(catalogEpoch);
       return;
     }
     if (event !== "viewer.onSelectionChanged") return;
@@ -183,14 +201,33 @@ export async function createTrimbleHost(connection?: WorkspaceConnection): Promi
     notify();
   }
 
+  const startupEpoch = catalogEpoch;
   try {
     const current = await api.viewer.getSelection();
-    gate.acknowledge(current);
-    await applySelection(current);
+    if (startupEpoch === catalogEpoch) {
+      gate.acknowledge(current);
+      await applySelection(current);
+    }
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Não foi possível ler a seleção.";
-    snapshot = { ...snapshot, loading: false, error: message };
-    notify();
+    if (startupEpoch === catalogEpoch) {
+      const message = error instanceof Error ? error.message : "Não foi possível ler a seleção.";
+      snapshot = { ...snapshot, loading: false, error: message };
+      notify();
+    }
+  }
+
+  async function reloadAfterReset(epoch: number): Promise<void> {
+    try {
+      const current = await api.viewer.getSelection();
+      if (epoch !== catalogEpoch) return;
+      gate.acknowledge(current);
+      await applySelection(current);
+    } catch (error) {
+      if (epoch !== catalogEpoch) return;
+      const message = error instanceof Error ? error.message : "Não foi possível ler a seleção.";
+      snapshot = { ...snapshot, loading: false, error: message };
+      notify();
+    }
   }
 
   return {
@@ -207,6 +244,7 @@ export async function createTrimbleHost(connection?: WorkspaceConnection): Promi
     },
     async showLabels(payloads) {
       const job = ++labelJob;
+      const epoch = labelEpoch;
       activeLabelJob = job;
       labelCancel = false;
       labelingActive = true;
@@ -214,6 +252,10 @@ export async function createTrimbleHost(connection?: WorkspaceConnection): Promi
         if (job !== labelJob) return "abort";
         if (labelCancel) return "cancel";
         return null;
+      };
+      const removeIfSameModel = async (ids: number[]) => {
+        if (epoch !== labelEpoch) return;
+        await removeMarkupBatches(api.markup, ids, PROPERTY_BATCH);
       };
       const placed: LabelPayload[] = [];
       const placedIds: number[] = [];
@@ -257,7 +299,7 @@ export async function createTrimbleHost(connection?: WorkspaceConnection): Promi
           : `A colocar ${payloads.length} etiquetas…`);
         if (stop() === "abort") return;
         if (payloads.length === 0) {
-          if (previous.length > 0) await removeMarkupBatches(api.markup, previous, PROPERTY_BATCH);
+          if (previous.length > 0) await removeIfSameModel(previous);
           previous = [];
           publish(false, false, "", false);
           return;
@@ -270,7 +312,7 @@ export async function createTrimbleHost(connection?: WorkspaceConnection): Promi
         for (let start = 0; start < payloads.length; start += PROPERTY_BATCH) {
           const why = stop();
           if (why === "abort") {
-            await removeMarkupBatches(api.markup, placedIds, PROPERTY_BATCH);
+            await removeIfSameModel(placedIds);
             return;
           }
           if (why === "cancel") {
@@ -284,7 +326,7 @@ export async function createTrimbleHost(connection?: WorkspaceConnection): Promi
           const withBox = attached.payloads.find((payload) => payload.box);
           if (withBox?.box) sample = withBox.box;
           if (stop() === "abort") {
-            await removeMarkupBatches(api.markup, placedIds, PROPERTY_BATCH);
+            await removeIfSameModel(placedIds);
             return;
           }
           if (stop() === "cancel") {
@@ -301,7 +343,7 @@ export async function createTrimbleHost(connection?: WorkspaceConnection): Promi
             [...previous, ...placedIds],
           );
           if (job !== labelJob) {
-            await removeMarkupBatches(api.markup, [...placedIds, ...result.ids], PROPERTY_BATCH);
+            await removeIfSameModel([...placedIds, ...result.ids]);
             return;
           }
           created += result.accepted;
@@ -310,7 +352,7 @@ export async function createTrimbleHost(connection?: WorkspaceConnection): Promi
           publish(true, false);
           await new Promise((resolve) => setTimeout(resolve, 0));
         }
-        if (previous.length > 0) await removeMarkupBatches(api.markup, previous, PROPERTY_BATCH);
+        if (previous.length > 0) await removeIfSameModel(previous);
         const detail = `Criadas ${created} de ${payloads.length}. ${describe()}`;
         const missingIds = created > 0 && placedIds.length === 0;
         const warning = missingIds
@@ -320,7 +362,7 @@ export async function createTrimbleHost(connection?: WorkspaceConnection): Promi
         publish(false, labelCancel && placed.length < payloads.length, warning, false);
       } catch (error) {
         if (job !== labelJob) {
-          await removeMarkupBatches(api.markup, placedIds, PROPERTY_BATCH);
+          await removeIfSameModel(placedIds);
           return;
         }
         const reason = error instanceof Error ? error.message : "Não foi possível criar as etiquetas.";
@@ -425,6 +467,7 @@ export async function createTrimbleHost(connection?: WorkspaceConnection): Promi
     },
     async listAllObjects() {
       const loaded = await loadCatalog((_loaded, _total) => undefined, () => false);
+      if (loaded.cancelled) return [];
       return loaded.objects;
     },
     loadCatalog,
@@ -462,10 +505,13 @@ export async function createTrimbleHost(connection?: WorkspaceConnection): Promi
     onProgress: (loaded: number, total: number) => void,
     shouldStop: () => boolean,
   ): Promise<{ objects: ReturnType<typeof toInquiredObject>[]; cancelled: boolean }> {
+    const epoch = catalogEpoch;
     const listed = await api.viewer.getObjects();
+    if (epoch !== catalogEpoch) return { objects: [], cancelled: true };
     const plan = (listed ?? []).map((model) => {
       const ids = (model.objects ?? []).map((object) => object.id).filter((id) => Number.isFinite(id));
-      const cached = catalogCache.get(model.modelId) ?? new Map<number, ReturnType<typeof toInquiredObject>>();
+      // Copy so a reset can drop the live cache without this read writing it back.
+      const cached = new Map(catalogCache.get(model.modelId) ?? []);
       return { modelId: model.modelId, ids, cached, missing: ids.filter((id) => !cached.has(id)) };
     });
     const total = plan.reduce((sum, part) => sum + part.ids.length, 0);
@@ -477,11 +523,13 @@ export async function createTrimbleHost(connection?: WorkspaceConnection): Promi
         if (shouldStop()) return { objects, cancelled: true };
         const chunk = part.missing.slice(start, start + PROPERTY_BATCH);
         const properties = await api.viewer.getObjectProperties(part.modelId, chunk);
+        if (epoch !== catalogEpoch) return { objects: [], cancelled: true };
         for (const raw of properties) part.cached.set(raw.id, toInquiredObject(part.modelId, raw, null));
         catalogCache.set(part.modelId, part.cached);
         loaded += chunk.length;
         onProgress(loaded, total);
         await new Promise((resolve) => setTimeout(resolve, 0));
+        if (epoch !== catalogEpoch) return { objects: [], cancelled: true };
       }
       for (const id of part.ids) {
         const object = part.cached.get(id);

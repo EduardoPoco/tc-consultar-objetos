@@ -87,6 +87,10 @@ const TABS: Array<{ id: TabId; label: string }> = [
   { id: "acerca", label: "Acerca" },
 ];
 
+const MODEL_CHANGED_SEARCH = "O modelo mudou. Pesquise outra vez.";
+const MODEL_CHANGED_COLORS = "O modelo mudou. Abra Cores outra vez.";
+const MODEL_CHANGED_IMPORT = "O modelo mudou. Volte a importar a folha.";
+
 const SEPARATORS = [
   { value: " | ", label: "|  (barra)" },
   { value: " · ", label: "·  (ponto)" },
@@ -150,10 +154,13 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
 
   root.innerHTML = shell(host);
   let stopSearch = false;
+  let searchTicket = 0;
+  let catalogTicket = 0;
   bind(root, host, ui);
   fillSettings(root, ui);
 
   let selectionKey = host.snapshot().selectionId;
+  let modelEpoch = host.snapshot().modelEpoch;
   let wasLoading = host.snapshot().loading;
   let labeling = false;
   let relabel = false;
@@ -182,6 +189,17 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
   };
   host.subscribe(() => {
     const snapshot = host.snapshot();
+    if (snapshot.modelEpoch !== modelEpoch) {
+      modelEpoch = snapshot.modelEpoch;
+      stopSearch = true;
+      ui.searchCatalog = null;
+      ui.searchHits = [];
+      ui.searchLoading = false;
+      ui.searchLoaded = 0;
+      ui.searchTotal = 0;
+      ui.catalog = [];
+      ui.searchMessage = MODEL_CHANGED_SEARCH;
+    }
     trackLoad(snapshot.loading);
     const selectionChanged = snapshot.selectionId !== selectionKey;
     if (selectionChanged) {
@@ -256,18 +274,34 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
       sync();
       return;
     }
+    const ticket = ++searchTicket;
+    const epoch = host.snapshot().modelEpoch;
     stopSearch = false;
     ui.searchLoading = true;
     ui.searchLoaded = 0;
     ui.searchTotal = 0;
     ui.searchMessage = "";
     sync();
+    const staleSearch = () => ticket !== searchTicket || host.snapshot().modelEpoch !== epoch;
     try {
       const loaded = await host.loadCatalog((loadedCount, total) => {
+        if (staleSearch()) return;
         ui.searchLoaded = loadedCount;
         ui.searchTotal = total;
         sync();
-      }, () => stopSearch);
+      }, () => stopSearch || host.snapshot().modelEpoch !== epoch);
+      if (staleSearch()) {
+        if (ticket === searchTicket) {
+          ui.searchLoading = false;
+          ui.searchLoaded = 0;
+          ui.searchTotal = 0;
+          ui.searchCatalog = null;
+          ui.searchHits = [];
+          ui.searchMessage = MODEL_CHANGED_SEARCH;
+          sync();
+        }
+        return;
+      }
       ui.searchLoading = false;
       if (!loaded.cancelled) ui.searchCatalog = loaded.objects;
       if (loaded.cancelled) {
@@ -286,6 +320,18 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
       ui.searchHits = searchObjects(loaded.objects, item, query, contains ? "contains" : "equal");
       ui.searchMessage = ui.searchHits.length === 1 ? "1 peça encontrada." : `${ui.searchHits.length} peças encontradas.`;
     } catch (error) {
+      if (staleSearch()) {
+        if (ticket === searchTicket) {
+          ui.searchLoading = false;
+          ui.searchLoaded = 0;
+          ui.searchTotal = 0;
+          ui.searchCatalog = null;
+          ui.searchHits = [];
+          ui.searchMessage = MODEL_CHANGED_SEARCH;
+          sync();
+        }
+        return;
+      }
       ui.searchLoading = false;
       ui.searchHits = [];
       ui.searchMessage = error instanceof Error ? error.message : "Não foi possível pesquisar o modelo.";
@@ -396,7 +442,15 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
         if (tab) {
           state.tab = tab;
           if (tab === "cores" && state.catalog.length === 0) {
+            const ticket = ++catalogTicket;
+            const epoch = viewer.snapshot().modelEpoch;
             void viewer.listAllObjects().then((objects) => {
+              if (ticket !== catalogTicket) return;
+              if (viewer.snapshot().modelEpoch !== epoch) {
+                state.feedback = MODEL_CHANGED_COLORS;
+                sync();
+                return;
+              }
               state.catalog = objects;
               sync();
             });
@@ -558,9 +612,18 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
   }
 
   async function onFabricFile(file: File): Promise<void> {
+    const ticket = ++catalogTicket;
+    const epoch = host.snapshot().modelEpoch;
     ui.fileName = file.name;
     ui.buffer = await file.arrayBuffer();
-    ui.catalog = await host.listAllObjects();
+    const objects = await host.listAllObjects();
+    if (ticket !== catalogTicket) return;
+    if (host.snapshot().modelEpoch !== epoch) {
+      ui.feedback = MODEL_CHANGED_IMPORT;
+      sync();
+      return;
+    }
+    ui.catalog = objects;
     ui.table = readWorkbook(ui.buffer);
     const header = root.querySelector<HTMLInputElement>("#linha-cabecalho");
     if (header) header.value = String(ui.table.headerRow);
@@ -583,7 +646,25 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
     if (!ui.table) return;
     const form = readFabricForm(root, ui.table);
     if (!form) return;
-    if (ui.catalog.length === 0) ui.catalog = await host.listAllObjects();
+    const ticket = ++catalogTicket;
+    const epoch = host.snapshot().modelEpoch;
+    if (ui.catalog.length === 0) {
+      const objects = await host.listAllObjects();
+      if (ticket !== catalogTicket) return;
+      if (host.snapshot().modelEpoch !== epoch) {
+        ui.feedback = MODEL_CHANGED_IMPORT;
+        sync();
+        return;
+      }
+      ui.catalog = objects;
+    }
+    if (ticket !== catalogTicket || host.snapshot().modelEpoch !== epoch) {
+      if (ticket === catalogTicket) {
+        ui.feedback = MODEL_CHANGED_IMPORT;
+        sync();
+      }
+      return;
+    }
     try {
       ui.dataset = buildDataset({
         table: ui.table,
@@ -626,7 +707,25 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
   }
 
   async function onApplyColors(): Promise<void> {
-    if (ui.catalog.length === 0) ui.catalog = await host.listAllObjects();
+    const ticket = ++catalogTicket;
+    const epoch = host.snapshot().modelEpoch;
+    if (ui.catalog.length === 0) {
+      const objects = await host.listAllObjects();
+      if (ticket !== catalogTicket) return;
+      if (host.snapshot().modelEpoch !== epoch) {
+        ui.feedback = MODEL_CHANGED_COLORS;
+        sync();
+        return;
+      }
+      ui.catalog = objects;
+    }
+    if (ticket !== catalogTicket || host.snapshot().modelEpoch !== epoch) {
+      if (ticket === catalogTicket) {
+        ui.feedback = MODEL_CHANGED_COLORS;
+        sync();
+      }
+      return;
+    }
     const objects = ui.catalog.map((object) => applyFabrication(object, ui.dataset));
     const items = currentItems(ui, objects);
     const item = items.find((entry) => entry.key === ui.colorProperty) ?? items[0];
@@ -635,10 +734,16 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
       sync();
       return;
     }
-    ui.colorProperty = item.key;
     const plan = planColors(objects, item, ui.colorScale);
-    ui.legend = plan.legend;
     await host.colorByObject(plan.colors);
+    if (ticket !== catalogTicket) return;
+    if (host.snapshot().modelEpoch !== epoch) {
+      ui.feedback = MODEL_CHANGED_COLORS;
+      sync();
+      return;
+    }
+    ui.colorProperty = item.key;
+    ui.legend = plan.legend;
     ui.feedback = plan.scale === "gradient"
       ? "Modelo colorido com gradiente. Use Repor para voltar às cores originais."
       : "Modelo colorido por categoria. Use Repor para voltar às cores originais.";

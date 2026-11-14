@@ -22,6 +22,8 @@ export interface HostSnapshot {
   labelsTotal: number;
   labelsCancelled: boolean;
   selectionId: number;
+  /** Bumps when the loaded model is replaced. Runtime ids from the previous model are then meaningless. */
+  modelEpoch: number;
   error: string;
   connectionFailed: boolean;
 }

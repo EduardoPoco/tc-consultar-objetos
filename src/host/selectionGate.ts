@@ -13,9 +13,14 @@ export function selectionSignature(groups: SelectionGroup[] | null | undefined):
   return refs.map((ref) => `${ref.modelId}\u0000${ref.runtimeId}`).join("\n");
 }
 
+/** Not a signature `selectionSignature` can produce. Empty selection is `""`. */
+const FORGOTTEN_SIGNATURE = "\u0001";
+
 export interface SelectionGate {
   push(groups: SelectionGroup[]): void;
   acknowledge(groups: SelectionGroup[]): void;
+  /** Drop the remembered signature so the same runtime ids are read again. */
+  invalidate(): void;
 }
 
 /**
@@ -38,6 +43,11 @@ export function createSelectionGate(apply: (groups: SelectionGroup[]) => void, d
   return {
     acknowledge(groups) {
       applied = selectionSignature(groups);
+      pending = null;
+      clearTimer();
+    },
+    invalidate() {
+      applied = FORGOTTEN_SIGNATURE;
       pending = null;
       clearTimer();
     },

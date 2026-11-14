@@ -41,6 +41,41 @@ describe("eventos de seleção", () => {
     expect(applied).toHaveLength(2);
   });
 
+  it("depois de acknowledge e invalidate, os mesmos identificadores voltam a ser lidos", () => {
+    vi.useFakeTimers();
+    const applied: string[] = [];
+    const gate = createSelectionGate((groups) => applied.push(selectionSignature(groups)));
+    gate.acknowledge(group([7]));
+    gate.invalidate();
+    gate.push(group([7]));
+    vi.advanceTimersByTime(279);
+    expect(applied).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(applied).toEqual([selectionSignature(group([7]))]);
+  });
+
+  it("depois de invalidate, a seleção vazia continua a ser aplicada", () => {
+    vi.useFakeTimers();
+    const applied: string[] = [];
+    const gate = createSelectionGate((groups) => applied.push(selectionSignature(groups)));
+    gate.acknowledge(group([7]));
+    gate.invalidate();
+    gate.push([]);
+    vi.advanceTimersByTime(280);
+    expect(applied).toEqual([""]);
+  });
+
+  it("invalidate cancela o temporizador de uma seleção que ainda não foi aplicada", () => {
+    vi.useFakeTimers();
+    const applied: string[] = [];
+    const gate = createSelectionGate((groups) => applied.push(selectionSignature(groups)));
+    gate.acknowledge(group([1]));
+    gate.push(group([8]));
+    gate.invalidate();
+    vi.advanceTimersByTime(1000);
+    expect(applied).toEqual([]);
+  });
+
   it("uma repetição durante a espera anula a mudança que ainda não foi aplicada", () => {
     vi.useFakeTimers();
     const applied: string[] = [];
