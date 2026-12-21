@@ -34,6 +34,8 @@ import { diagnosticsHtml } from "../host/diagnostics";
 import { escapeHtml, plural, setHtml } from "./html";
 import { PROGRESS_DELAY_MS } from "../host/selectionGate";
 import { FEATURES } from "../features";
+import { DEFAULT_AREA_OPTIONS } from "../domain/area";
+import { areaPanelHtml, areaTableToCsv, paintAreas, presentedAreaTable, readAreaOptions, type AreaViewState } from "./areas";
 
 declare global {
   interface Window {
@@ -44,7 +46,7 @@ declare global {
   }
 }
 import { readWorkbook } from "../domain/workbook";
-type TabId = "consultar" | "tabela" | "definicoes" | "conjuntos" | "fabrico" | "cores" | "acerca";
+type TabId = "consultar" | "tabela" | "areas" | "definicoes" | "conjuntos" | "fabrico" | "cores" | "acerca";
 
 interface UiState {
   tab: TabId;
@@ -69,6 +71,7 @@ interface UiState {
   legend: LegendStop[];
   tableSort: { index: number; direction: "asc" | "desc" } | null;
   tablePage: number;
+  areas: AreaViewState;
   searchCatalog: InquiredObject[] | null;
   searchHits: InquiredObject[];
   searchMessage: string;
@@ -80,6 +83,7 @@ interface UiState {
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: "consultar", label: "Consultar" },
   { id: "tabela", label: "Tabela" },
+  { id: "areas", label: "Áreas" },
   { id: "cores", label: "Cores" },
   { id: "definicoes", label: "Definições" },
   ...(FEATURES.conjuntos ? [{ id: "conjuntos" as const, label: "Conjuntos" }] : []),
@@ -119,6 +123,11 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
     legend: [],
     tableSort: null,
     tablePage: 0,
+    areas: {
+      options: { ...DEFAULT_AREA_OPTIONS },
+      filter: "",
+      sort: null,
+    },
     searchCatalog: null,
     searchHits: [],
     searchMessage: "",
@@ -346,8 +355,26 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
       return;
     }
     const table = presentedTable(objects, columns, ui);
-    downloadCsv(inquiryTableToCsv(table));
+    downloadCsv(inquiryTableToCsv(table), "consulta-objetos.csv");
     ui.feedback = "CSV transferido. Separador «;» e codificação UTF-8, para o Excel em português.";
+    sync();
+  }
+
+  function onExportAreas(): void {
+    const objects = host.snapshot().objects.map((object) => applyFabrication(object, ui.dataset));
+    if (objects.length === 0) {
+      ui.feedback = "Nada para exportar. Selecione peças para calcular as áreas.";
+      sync();
+      return;
+    }
+    const table = presentedAreaTable(objects, ui.areas);
+    if (table.rows.length === 0) {
+      ui.feedback = "Nada para exportar. Nenhuma peça corresponde à pesquisa.";
+      sync();
+      return;
+    }
+    downloadCsv(areaTableToCsv(table), "consulta-areas.csv");
+    ui.feedback = "CSV de áreas transferido. Separador «;» e codificação UTF-8, para o Excel em português.";
     sync();
   }
 
@@ -417,6 +444,18 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
         }
         return;
       }
+      if (action === "sort-areas") {
+        const index = Number(target.closest<HTMLElement>("[data-col]")?.dataset.col);
+        if (Number.isFinite(index)) {
+          const current = state.areas.sort;
+          state.areas.sort = {
+            index,
+            direction: current?.index === index && current.direction === "asc" ? "desc" : "asc",
+          };
+          sync();
+        }
+        return;
+      }
       if (action === "sort") {
         state.sort = state.sort === "asc" ? "desc" : "asc";
         sync();
@@ -443,6 +482,7 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
       if (action === "isolate") void onIsolate();
       if (action === "reset") void onReset();
       if (action === "export") onExport();
+      if (action === "export-areas") onExportAreas();
       if (action === "save-set") onSaveSet();
       if (action === "apply-set") onApplySet(target.closest<HTMLElement>("[data-id]")?.dataset.id ?? "");
       if (action === "delete-set") onDeleteSet(target.closest<HTMLElement>("[data-id]")?.dataset.id ?? "");
@@ -499,6 +539,11 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
         else sync();
         return;
       }
+      if (target.id === "area-width-source" || target.id === "area-length-source" || target.id === "area-weight-source") {
+        state.areas.options = readAreaOptions(scope, state.areas.options);
+        sync();
+        return;
+      }
       if (target.id === "column-set") {
         state.activeSetName = target.value;
         saveColumnSetChoice(localStorage, state.activeSetName);
@@ -546,6 +591,11 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
       if (target.id === "search") {
         state.filter = target.value;
         paintTable(scope, state, viewer.snapshot().objects.map((object) => applyFabrication(object, state.dataset)));
+        return;
+      }
+      if (target.id === "area-search") {
+        state.areas.filter = target.value;
+        paintAreas(scope, viewer.snapshot().objects.map((object) => applyFabrication(object, state.dataset)), state.areas);
         return;
       }
       if (target.id === "label-color" || target.id === "highlight-color") {
@@ -688,6 +738,7 @@ function paint(root: HTMLElement, host: ViewerHost, state: UiState, showProgress
   paintChecklist(root, items, state.checked, snapshot.loading, objects, host.mode);
   paintActions(root, state, snapshot.objects.length, snapshot.isolated, snapshot.labels.length);
   paintTable(root, state, objects);
+  paintAreas(root, objects, state.areas);
   const report = root.querySelector("#fabrico-relatorio");
   if (report) report.innerHTML = reportHtml(state.dataset?.report ?? null, state.dataset?.fileName ?? "");
   paintColorControls(root, state);
@@ -1083,12 +1134,12 @@ function fillColumnSets(root: HTMLElement, state: UiState): void {
   select.value = state.activeSetName;
 }
 
-function downloadCsv(content: string): void {
+function downloadCsv(content: string, filename = "consulta-objetos.csv"): void {
   const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "consulta-objetos.csv";
+  link.download = filename;
   document.body.append(link);
   link.click();
   link.remove();
@@ -1176,6 +1227,7 @@ function shell(host: ViewerHost): string {
         </div>
         <p id="table-empty" class="muted"></p>
       </div>
+      ${areaPanelHtml()}
       <div id="panel-definicoes" role="tabpanel" aria-labelledby="tab-definicoes" hidden>
         <label class="field">Conjunto de colunas da Tabela de dados
           <span class="inline">
@@ -1279,7 +1331,7 @@ function demoStage(pieces: DemoPiece[]): string {
       <div class="demo-actions">
         <button type="button" data-action="select-clear" data-testid="limpar-selecao">Limpar seleção</button>
         <button type="button" data-action="select-sample" data-testid="selecionar-amostra">Viga e pilares</button>
-        <button type="button" data-action="select-many" data-testid="selecionar-muitos">Selecionar 25 peças</button>
+        <button type="button" data-action="select-many" data-testid="selecionar-muitos">Selecionar 27 peças</button>
       </div>
     </div>
     <div class="plan-wrap">
