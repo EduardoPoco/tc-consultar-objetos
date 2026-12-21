@@ -124,7 +124,7 @@ test("isola, pinta e repõe os objetos consultados", async ({ page }) => {
   await page.getByTestId("isolar").click();
   await expect(page.getByTestId("feedback")).toContainText("isolados e coloridos");
   await expect(page.locator(".piece.is-colored")).toHaveCount(3);
-  await expect(page.locator(".piece.is-hidden")).toHaveCount(5);
+  await expect(page.locator(".piece.is-hidden")).toHaveCount(7);
   await page.getByTestId("repor").click();
   await expect(page.locator(".piece.is-hidden")).toHaveCount(0);
   await expect(page.locator(".piece.is-colored")).toHaveCount(0);
@@ -159,24 +159,24 @@ test("uma rajada de seleção por área só provoca uma leitura", async ({ page 
 
 test("coloca etiquetas em todos os objetos da seleção", async ({ page }) => {
   await page.getByTestId("selecionar-muitos").click();
-  await expect(page.getByTestId("contagem")).toContainText("25 objetos");
+  await expect(page.getByTestId("contagem")).toContainText("27 objetos");
   await expect(page.getByTestId("aviso")).not.toContainText("primeiros");
   await expect(page.getByTestId("aviso")).not.toContainText("etiquetas");
   await expect(page.getByRole("checkbox", { name: "Perfil / Nome" })).toBeVisible();
   await page.getByRole("checkbox", { name: "Perfil / Nome" }).check();
   await page.getByTestId("mostrar-etiquetas").click();
-  await expect(page.getByTestId("feedback")).toContainText("25 objetos");
-  await expect(page.getByTestId("etiqueta")).toHaveCount(8);
+  await expect(page.getByTestId("feedback")).toContainText("27 objetos");
+  await expect(page.getByTestId("etiqueta")).toHaveCount(10);
   await page.getByTestId("limpar-etiquetas").click();
   await expect(page.getByTestId("etiqueta")).toHaveCount(0);
   await expect(page.getByTestId("feedback")).toContainText("removidas");
   await page.getByRole("tab", { name: "Tabela" }).click();
-  await expect(page.getByTestId("linha-objeto")).toHaveCount(25);
+  await expect(page.getByTestId("linha-objeto")).toHaveCount(27);
   await expect(page.getByTestId("linha-total")).toBeVisible();
 });
 
 test("mostra os separadores por esta ordem, sem Conjuntos nem Fabrico", async ({ page }) => {
-  await expect(page.getByRole("tab")).toHaveText(["Consultar", "Tabela", "Cores", "Definições", "Acerca"]);
+  await expect(page.getByRole("tab")).toHaveText(["Consultar", "Tabela", "Áreas", "Cores", "Definições", "Acerca"]);
   await expect(page.getByRole("tab", { name: "Conjuntos" })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Fabrico" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Aço: perfil, material, peso" })).toHaveCount(0);

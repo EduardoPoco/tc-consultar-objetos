@@ -52,19 +52,23 @@ A lista vem do conjunto de colunas da Tabela de dados (`dataTable.getColumnSets`
 
 Dica: as etiquetas são marcações do visualizador. Guarde uma **Vista** (menu Views) para as conservar.
 
-### 5. Tabela e CSV
+### 5. Áreas em planta
+
+O separador **Áreas** calcula a área em planta das peças selecionadas (grelhas, chapas de piso, revestimentos). A largura útil é, por omissão, o maior valor entre `WIDTH` e `HEIGHT`; o comprimento vem de `LENGTH_NET` (ou `LENGTH_GROSS` se faltar). A tabela mostra `Assembly_POS`, `Width`, `Length`, `Área` e `Peso`, com totais em m² e kg/t. **Exportar CSV** grava essas colunas e a linha de total.
+
+### 6. Tabela e CSV
 
 O separador **Tabela** põe cada peça numa linha e cada propriedade marcada numa coluna. A primeira coluna identifica a peça (nome e, se existir, a marca de conjunto). A última linha soma pesos, áreas e comprimentos de todos os objetos selecionados, com a unidade; nas colunas de texto mostra o número de peças. A pesquisa filtra as colunas. Um clique no cabeçalho ordena. Não há limite de objetos na tabela: as propriedades são lidas em lotes, com progresso e um botão para cancelar. **Exportar CSV** segue esta disposição, com a linha de total, separador `;` e BOM UTF-8.
 
 ![Tabela filtrada por «peso», com uma linha por peça e o total em quilogramas](docs/imagens/05-tabela-pesquisa-csv.png)
 
-### 6. Isolar e colorir
+### 7. Isolar e colorir
 
 **Isolar e colorir** deixa visíveis só os objetos da consulta e pinta-os com a cor de realce. **Repor** devolve a visibilidade e as cores do modelo, sem apagar as etiquetas.
 
 ![Viga e dois pilares isolados a laranja e o resto da planta esbatido](docs/imagens/06-isolar-e-colorir.png)
 
-### 7. Cores
+### 8. Cores
 
 No separador **Cores**, escolha uma propriedade do modelo, por exemplo o grau do material. As percentagens e as datas recebem um gradiente, do vermelho ao verde; os textos recebem uma cor por categoria. A legenda fica no painel. **Repor** devolve as cores do modelo.
 
@@ -150,7 +154,7 @@ npm run dev
 
 Abra <http://127.0.0.1:5173/?demo=1> para o visualizador e <http://127.0.0.1:5173/?projeto=1> para a página do projeto. `?projeto=1&nome=Armazem` simula um projeto sem número de obra. `?semTabela=1` simula a Tabela de dados indisponível. Dentro de um iframe, a página liga-se ao Trimble Connect e escolhe o painel 3D ou a página do projeto conforme `extension.getHost()`.
 
-Os separadores **Conjuntos** e **Fabrico** estão desligados em `src/features.ts` (`FEATURES.conjuntos` e `FEATURES.fabrico`). Na página do projeto, **Modelos** e **Ligações** estão desligados da mesma forma (`FEATURES.modelos` e `FEATURES.ligacoes`). O código permanece; para os voltar a mostrar basta pôr o respetivo valor a `true`. Com os dois separadores do visualizador desligados, a ordem é Consultar, Tabela, Cores, Definições, Acerca.
+Os separadores **Conjuntos** e **Fabrico** estão desligados em `src/features.ts` (`FEATURES.conjuntos` e `FEATURES.fabrico`). Na página do projeto, **Modelos** e **Ligações** estão desligados da mesma forma (`FEATURES.modelos` e `FEATURES.ligacoes`). O código permanece; para os voltar a mostrar basta pôr o respetivo valor a `true`. Com os dois separadores do visualizador desligados, a ordem é Consultar, Tabela, Áreas, Cores, Definições, Acerca.
 
 ```bash
 npm test
@@ -158,7 +162,7 @@ npm run test:e2e
 npm run build
 ```
 
-`npm test` corre a formatação, o texto das etiquetas, a criação das marcações em lotes, o CSV, os atributos de produto, a leitura da seleção e o endereço do relatório. `npm run test:e2e` abre os modos de demonstração no Chromium. Para voltar a gerar as imagens de `docs/imagens/`:
+`npm test` corre a formatação, o texto das etiquetas, a criação das marcações em lotes, o CSV, as áreas em planta, os atributos de produto, a leitura da seleção e o endereço do relatório. `npm run test:e2e` abre os modos de demonstração no Chromium. Para voltar a gerar as imagens de `docs/imagens/`:
 
 ```bash
 npx playwright test tests/e2e/screenshots.spec.ts tests/e2e/projeto-screenshots.spec.ts
@@ -170,4 +174,4 @@ Nas definições do repositório, **Settings → Pages → Build and deployment 
 
 ## Versão
 
-1.2.2
+1.3.0

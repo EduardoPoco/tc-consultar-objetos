@@ -83,6 +83,6 @@ test("10 cores com legenda", async ({ page }) => {
   await page.getByTestId("aplicar-cores").click();
   await expect(page.getByTestId("legenda")).toContainText("S275JR");
   await expect(page.getByTestId("legenda")).toContainText("S355");
-  await expect(page.locator(".piece.is-colored")).toHaveCount(8);
+  await expect(page.locator(".piece.is-colored")).toHaveCount(10);
   await shot(page, "10-cores-legenda.png");
 });

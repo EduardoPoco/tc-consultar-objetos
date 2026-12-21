@@ -4,7 +4,7 @@ const T = PropertyType;
 
 export interface DemoPiece {
   runtimeId: number;
-  kind: "column" | "beam" | "slab" | "plate" | "rail";
+  kind: "column" | "beam" | "slab" | "plate" | "rail" | "grating" | "cladding";
   kicker: string;
   short: string;
   ariaLabel: string;
@@ -167,6 +167,53 @@ const catalog: CatalogEntry[] = [
     },
     { min: { x: 6.8, y: 0, z: 0 }, max: { x: 7, y: 6, z: 1.1 } },
     { runtimeId: 8, kind: "rail", kicker: "Guarda", short: "GC1", ariaLabel: "Guarda GC1", left: "78%", top: "22%", width: "7%", height: "56%", side: "left" },
+  ),
+  entry(
+    {
+      id: 9,
+      class: "IfcPlate",
+      product: { name: "PLATE", description: "Grelha / chapa de piso", objectType: "Grelha" },
+      properties: [
+        { name: "IFCREAM", properties: [
+          text("ASSEMBLY_POS", "CACD2"),
+          text("PART_POS", "CACD/2"),
+          text("PROFILE", "CHAPA30X1305"),
+          text("MATERIAL", "GRATING 30X3"),
+          length("HEIGHT", 1305),
+          length("WIDTH", 30),
+          length("LENGTH_NET", 1457.49),
+          length("LENGTH_GROSS", 1457.49),
+          area("AREA", 3.86),
+          { name: "WEIGHT", type: T.StringValue, value: "0,05 t" },
+          { name: "WEIGHT_NET", type: T.StringValue, value: "0,05 t" },
+        ] },
+      ],
+    },
+    { min: { x: 7.2, y: 1.2, z: 3.2 }, max: { x: 8.66, y: 2.5, z: 3.23 } },
+    { runtimeId: 9, kind: "grating", kicker: "Grelha", short: "CACD2", ariaLabel: "Grelha CACD2", left: "58%", top: "44%", width: "16%", height: "12%", side: "right" },
+  ),
+  entry(
+    {
+      id: 10,
+      class: "IfcBeam",
+      product: { name: "IFCBEAM", description: "Revestimento", objectType: "Revestimento" },
+      properties: [
+        { name: "IFCREAM", properties: [
+          text("ASSEMBLY_POS", "C001"),
+          text("LAYER", "REVESTIMENTOS"),
+          text("PROFILE", "P0-272-30-0.6"),
+          length("HEIGHT", 30.1),
+          length("WIDTH", 616.1),
+          length("LENGTH_GROSS", 7530.45),
+          length("LENGTH_NET", 7530.58),
+          area("AREA", 0),
+          { name: "WEIGHT", type: T.StringValue, value: "0,05 t" },
+          { name: "WEIGHT_NET", type: T.StringValue, value: "0,02 t" },
+        ] },
+      ],
+    },
+    { min: { x: 7.2, y: 3.2, z: 0 }, max: { x: 7.82, y: 10.73, z: 0.03 } },
+    { runtimeId: 10, kind: "cladding", kicker: "Revest.", short: "C001", ariaLabel: "Revestimento C001", left: "58%", top: "60%", width: "16%", height: "14%", side: "right" },
   ),
 ];
 
