@@ -22,17 +22,24 @@ const VOLUME_TO_M3: Record<string, number> = { "mm³": 1e-9, "cm³": 1e-6, "m³"
 export function parseLocaleNumber(text: string): number | null {
   const compact = text.replace(/[\s\u00a0\u202f]/g, "");
   if (!/^[-+]?\d/.test(compact)) return null;
-  if (/^[-+]?\d{1,3}(\.\d{3})+$/.test(compact)) return Number(compact.replace(/\./g, ""));
-  if (/^[-+]?\d{1,3}(,\d{3})+$/.test(compact)) return Number(compact.replace(/,/g, ""));
+  // Dot groups of three are European thousands: 1.234 → 1234.
+  if (/^[-+]?\d{1,3}(\.\d{3})+$/.test(compact)) return finiteNumber(compact.replace(/\./g, ""));
+  // A single comma is the decimal separator used by the table (354,379 → 354.379).
+  // English thousands need at least two comma groups (1,234,567) or a decimal dot (1,234.5).
+  if (/^[-+]?\d{1,3}(,\d{3}){2,}$/.test(compact)) return finiteNumber(compact.replace(/,/g, ""));
   const lastComma = compact.lastIndexOf(",");
   const lastDot = compact.lastIndexOf(".");
   if (lastComma >= 0 && lastDot >= 0) {
-    return lastComma > lastDot
-      ? Number(compact.replace(/\./g, "").replace(",", "."))
-      : Number(compact.replace(/,/g, ""));
+    return finiteNumber(lastComma > lastDot
+      ? compact.replace(/\./g, "").replace(",", ".")
+      : compact.replace(/,/g, ""));
   }
-  if (lastComma >= 0) return Number(compact.replace(",", "."));
-  const value = Number(compact);
+  if (lastComma >= 0) return finiteNumber(compact.replace(",", "."));
+  return finiteNumber(compact);
+}
+
+function finiteNumber(text: string): number | null {
+  const value = Number(text);
   return Number.isFinite(value) ? value : null;
 }
 
