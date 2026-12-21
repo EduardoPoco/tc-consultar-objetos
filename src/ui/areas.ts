@@ -24,7 +24,7 @@ export function presentedAreaTable(objects: InquiredObject[], state: AreaViewSta
 
 export function areaPanelHtml(): string {
   return `<div id="panel-areas" role="tabpanel" aria-labelledby="tab-areas" hidden>
-        <p class="hint">Área em planta de cada peça selecionada: largura útil × comprimento. Entre WIDTH e HEIGHT, o modo automático usa o maior valor, para servir grelhas, chapas e revestimentos.</p>
+        <p class="hint">Área em planta de cada peça selecionada: largura útil × comprimento. Entre WIDTH e HEIGHT, o modo automático usa o maior valor, para servir grelhas, chapas e revestimentos. Peças com o mesmo Assembly_POS, a mesma largura e o mesmo comprimento ficam numa linha, com a quantidade e os totais do grupo.</p>
         <div class="area-controls">
           <label class="field">Largura
             <select id="area-width-source" data-testid="area-largura">
@@ -47,13 +47,13 @@ export function areaPanelHtml(): string {
           </label>
         </div>
         <div class="area-summary" data-testid="area-resumo">
-          <article class="area-card"><span>Peças</span><strong id="area-count">0</strong></article>
+          <article class="area-card"><span>Peças</span><strong id="area-count">0</strong><small id="area-groups"></small></article>
           <article class="area-card"><span>Área total</span><strong id="area-total">—</strong></article>
           <article class="area-card"><span>Peso total</span><strong id="area-weight">—</strong></article>
         </div>
         <div class="table-tools">
           <label class="search">Pesquisar
-            <input id="area-search" data-testid="area-pesquisa" type="search" placeholder="Assembly_POS, medida ou peso" />
+            <input id="area-search" data-testid="area-pesquisa" type="search" placeholder="Assembly_POS, quantidade, medida ou peso" />
           </label>
           <button type="button" class="primary" data-action="export-areas" data-testid="exportar-areas">Exportar CSV</button>
         </div>
@@ -80,9 +80,17 @@ export function paintAreas(root: HTMLElement, objects: InquiredObject[], state: 
   paintAreaControls(root, state);
   const summary = buildAreaTable(objects, state.options);
   const count = root.querySelector("#area-count");
+  const groups = root.querySelector("#area-groups");
   const total = root.querySelector("#area-total");
   const weight = root.querySelector("#area-weight");
   if (count) count.textContent = String(summary.pieceCount);
+  if (groups) {
+    groups.textContent = summary.pieceCount === 0
+      ? ""
+      : summary.groupCount === summary.pieceCount
+        ? ""
+        : plural(summary.groupCount, "referência", "referências");
+  }
   if (total) total.textContent = summary.pieceCount === 0 ? "—" : summary.totalAreaText;
   if (weight) weight.textContent = summary.pieceCount === 0 ? "—" : summary.totalWeightText;
 
@@ -112,7 +120,7 @@ export function paintAreas(root: HTMLElement, objects: InquiredObject[], state: 
   const arrow = (index: number) => state.sort?.index === index ? (state.sort.direction === "asc" ? " ↑" : " ↓") : "";
   table.hidden = false;
   empty.textContent = state.filter.trim()
-    ? `${plural(presented.rows.length, "peça visível", "peças visíveis")}. O resumo acima soma a seleção completa.`
+    ? `${plural(presented.rows.length, "linha visível", "linhas visíveis")}. O resumo acima soma a seleção completa.`
     : "";
   head.innerHTML = `<tr>${AREA_COLUMNS.map((column, index) =>
     `<th scope="col"><button type="button" data-action="sort-areas" data-col="${index}">${escapeHtml(column)}${arrow(index)}</button></th>`
@@ -123,11 +131,9 @@ export function paintAreas(root: HTMLElement, objects: InquiredObject[], state: 
         : `<td>${escapeHtml(cell)}</td>`).join("")}
     </tr>`).join("")}
     <tr data-testid="linha-area-total" class="total-row">
-      <th scope="row">${escapeHtml(presented.totalCells[0])}</th>
-      <td></td>
-      <td></td>
-      <td>${escapeHtml(presented.totalAreaText)}</td>
-      <td>${escapeHtml(presented.totalWeightText)}</td>
+      ${presented.totalCells.map((cell, index) => index === 0
+        ? `<th scope="row">${escapeHtml(cell)}</th>`
+        : `<td>${escapeHtml(cell)}</td>`).join("")}
     </tr>`;
 }
 

@@ -18,31 +18,39 @@ export const DEFAULT_AREA_OPTIONS: AreaOptions = {
   weightSource: "WEIGHT",
 };
 
-export const AREA_COLUMNS = ["Assembly_POS", "Width", "Length", "Área", "Peso"] as const;
+export const AREA_COLUMNS = ["Assembly_POS", "Qt", "Width", "Length", "Área", "Área total", "Peso", "Peso total"] as const;
+export const AREA_CSV_COLUMNS = ["Assembly_POS", "Quantidade", "Width", "Length", "Área", "Área total", "Peso", "Peso total"] as const;
 
 export interface AreaRow {
   assemblyPos: string;
+  quantity: number;
   widthMm: number | null;
   lengthMm: number | null;
   areaM2: number | null;
+  totalAreaM2: number | null;
   weightKg: number | null;
+  totalWeightKg: number | null;
   widthText: string;
   lengthText: string;
   areaText: string;
+  totalAreaText: string;
   weightText: string;
-  cells: [string, string, string, string, string];
+  totalWeightText: string;
+  quantityText: string;
+  cells: [string, string, string, string, string, string, string, string];
   sortKeys: Array<number | string | null>;
 }
 
 export interface AreaTable {
   rows: AreaRow[];
   pieceCount: number;
+  groupCount: number;
   totalAreaM2: number | null;
   totalWeightKg: number | null;
   totalLabel: string;
   totalAreaText: string;
   totalWeightText: string;
-  totalCells: [string, string, string, string, string];
+  totalCells: [string, string, string, string, string, string, string, string];
 }
 
 interface Measured {
@@ -186,8 +194,38 @@ function weightWithFallback(raw: RawObject, primary: WeightSource): number | nul
 export function assemblyPos(object: InquiredObject): string {
   return textValue(findNamedProperty(object.raw, ["ASSEMBLY_POS"]))
     || textValue(findNamedProperty(object.raw, ["PART_POS"]))
-    || object.title
+    || object.title.trim()
     || objectTitle(object.raw);
+}
+
+function groupingMm(value: number | null): string {
+  if (value == null || !Number.isFinite(value)) return "";
+  return value.toFixed(3);
+}
+
+export function areaGroupKey(row: Pick<AreaRow, "assemblyPos" | "widthMm" | "lengthMm">): string {
+  return `${row.assemblyPos.trim()}\0${groupingMm(row.widthMm)}\0${groupingMm(row.lengthMm)}`;
+}
+
+function areaCells(row: Omit<AreaRow, "cells" | "sortKeys">): AreaRow["cells"] {
+  return [
+    row.assemblyPos,
+    row.quantityText,
+    row.widthText,
+    row.lengthText,
+    row.areaText,
+    row.totalAreaText,
+    row.weightText,
+    row.totalWeightText,
+  ];
+}
+
+function areaSortKeys(row: Omit<AreaRow, "cells" | "sortKeys">): AreaRow["sortKeys"] {
+  return [row.assemblyPos, row.quantity, row.widthMm, row.lengthMm, row.areaM2, row.totalAreaM2, row.weightKg, row.totalWeightKg];
+}
+
+function withDisplay(row: Omit<AreaRow, "cells" | "sortKeys">): AreaRow {
+  return { ...row, cells: areaCells(row), sortKeys: areaSortKeys(row) };
 }
 
 export function measureAreaRow(object: InquiredObject, options: AreaOptions = DEFAULT_AREA_OPTIONS): AreaRow {
@@ -200,23 +238,23 @@ export function measureAreaRow(object: InquiredObject, options: AreaOptions = DE
   const areaM2 = planAreaM2(widthMm, lengthMm);
   const weightKg = weightWithFallback(object.raw, options.weightSource);
   const assembly = assemblyPos(object);
-  const widthText = formatLengthMm(widthMm);
-  const lengthText = formatLengthMm(lengthMm);
-  const areaText = formatAreaM2(areaM2);
-  const weightText = formatWeightKg(weightKg);
-  return {
+  return withDisplay({
     assemblyPos: assembly,
+    quantity: 1,
     widthMm,
     lengthMm,
     areaM2,
+    totalAreaM2: areaM2,
     weightKg,
-    widthText,
-    lengthText,
-    areaText,
-    weightText,
-    cells: [assembly, widthText, lengthText, areaText, weightText],
-    sortKeys: [assembly, widthMm, lengthMm, areaM2, weightKg],
-  };
+    totalWeightKg: weightKg,
+    widthText: formatLengthMm(widthMm),
+    lengthText: formatLengthMm(lengthMm),
+    areaText: formatAreaM2(areaM2),
+    totalAreaText: formatAreaM2(areaM2),
+    weightText: formatWeightKg(weightKg),
+    totalWeightText: formatWeightKg(weightKg),
+    quantityText: "1",
+  });
 }
 
 function sumPresent(values: Array<number | null>): number | null {
@@ -225,26 +263,86 @@ function sumPresent(values: Array<number | null>): number | null {
   return present.reduce((sum, value) => sum + value, 0);
 }
 
+function sameFormatted(values: string[]): boolean {
+  return values.every((value) => value === values[0]);
+}
+
+function mergeAreaGroup(members: AreaRow[]): AreaRow {
+  const first = members[0];
+  const quantity = members.reduce((sum, row) => sum + row.quantity, 0);
+  const totalAreaM2 = sumPresent(members.map((row) => row.totalAreaM2 ?? row.areaM2));
+  const totalWeightKg = sumPresent(members.map((row) => row.totalWeightKg ?? row.weightKg));
+  const unitAreas = members.map((row) => row.areaText);
+  const unitWeights = members.map((row) => row.weightText);
+  const areaText = sameFormatted(unitAreas) ? first.areaText : "—";
+  const weightText = sameFormatted(unitWeights) ? first.weightText : "—";
+  const areaM2 = areaText === "—" ? null : first.areaM2;
+  const weightKg = weightText === "—" ? null : first.weightKg;
+  return withDisplay({
+    assemblyPos: first.assemblyPos.trim() || first.assemblyPos,
+    quantity,
+    widthMm: first.widthMm,
+    lengthMm: first.lengthMm,
+    areaM2,
+    totalAreaM2,
+    weightKg,
+    totalWeightKg,
+    widthText: first.widthText,
+    lengthText: first.lengthText,
+    areaText,
+    totalAreaText: formatAreaM2(totalAreaM2),
+    weightText,
+    totalWeightText: formatWeightKg(totalWeightKg),
+    quantityText: String(quantity),
+  });
+}
+
+export function groupAreaRows(rows: AreaRow[]): AreaRow[] {
+  const groups = new Map<string, AreaRow[]>();
+  const order: string[] = [];
+  for (const row of rows) {
+    const key = areaGroupKey(row);
+    const existing = groups.get(key);
+    if (existing) existing.push(row);
+    else {
+      groups.set(key, [row]);
+      order.push(key);
+    }
+  }
+  return order.map((key) => mergeAreaGroup(groups.get(key)!));
+}
+
 export function buildAreaTable(objects: InquiredObject[], options: AreaOptions = DEFAULT_AREA_OPTIONS): AreaTable {
-  const rows = objects.map((object) => measureAreaRow(object, options));
+  const rows = groupAreaRows(objects.map((object) => measureAreaRow(object, options)));
   return summarizeAreaRows(rows);
 }
 
 export function summarizeAreaRows(rows: AreaRow[]): AreaTable {
-  const totalAreaM2 = sumPresent(rows.map((row) => row.areaM2));
-  const totalWeightKg = sumPresent(rows.map((row) => row.weightKg));
-  const totalLabel = `${rows.length} ${rows.length === 1 ? "peça" : "peças"}`;
+  const pieceCount = rows.reduce((sum, row) => sum + row.quantity, 0);
+  const totalAreaM2 = sumPresent(rows.map((row) => row.totalAreaM2 ?? row.areaM2));
+  const totalWeightKg = sumPresent(rows.map((row) => row.totalWeightKg ?? row.weightKg));
+  const totalLabel = `${pieceCount} ${pieceCount === 1 ? "peça" : "peças"}`;
   const totalAreaText = formatAreaM2(totalAreaM2);
   const totalWeightText = formatWeightKg(totalWeightKg);
   return {
     rows,
-    pieceCount: rows.length,
+    pieceCount,
+    groupCount: rows.length,
     totalAreaM2,
     totalWeightKg,
     totalLabel,
     totalAreaText,
     totalWeightText,
-    totalCells: [`Total · ${totalLabel}`, "", "", totalAreaText === "—" ? "" : totalAreaText, totalWeightText === "—" ? "" : totalWeightText],
+    totalCells: [
+      `Total · ${totalLabel}`,
+      String(pieceCount),
+      "",
+      "",
+      "",
+      totalAreaText === "—" ? "" : totalAreaText,
+      "",
+      totalWeightText === "—" ? "" : totalWeightText,
+    ],
   };
 }
 
@@ -271,7 +369,7 @@ export function filterAreaTable(table: AreaTable, query: string): AreaTable {
 }
 
 export function areaTableToCsv(table: AreaTable): string {
-  const lines = [AREA_COLUMNS.map((cell) => csvCell(cell)).join(";")];
+  const lines = [AREA_CSV_COLUMNS.map((cell) => csvCell(cell)).join(";")];
   for (const row of table.rows) {
     lines.push(row.cells.map((cell) => csvCell(cell === "—" ? "" : cell)).join(";"));
   }
