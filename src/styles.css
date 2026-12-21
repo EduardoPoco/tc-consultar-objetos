@@ -131,6 +131,12 @@ button { cursor: pointer; }
   background: var(--panel);
   border-right: 1px solid #c5d0d9;
   min-height: 0;
+  min-width: 0;
+}
+
+.shell[data-mode="trimble"] {
+  min-width: 0;
+  width: 100%;
 }
 
 .shell[data-mode="trimble"] .panel { width: 100%; border-right: 0; }
@@ -179,11 +185,12 @@ button { cursor: pointer; }
   padding: 12px 14px 8px;
   overflow: auto;
   min-height: 0;
+  min-width: 0;
 }
 
 #panel-consultar, #panel-tabela, #panel-areas, #panel-definicoes, #panel-conjuntos, #panel-fabrico, #panel-cores, #panel-acerca { flex: 1; }
 
-.source, .hint, .muted, .feedback { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.source, .hint, .muted, .feedback { font-size: 13px; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; max-width: 100%; }
 .feedback { min-height: 1.2em; color: var(--blue-deep); }
 
 .toolbar, .actions, .table-tools, .inline, .row, .demo-actions {
@@ -265,7 +272,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .area-controls { display: grid; gap: 0; margin-bottom: 8px; }
 .area-summary {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin: 0 0 10px;
 }
@@ -274,21 +281,25 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 8px 10px;
+  min-width: 0;
 }
 .area-card span { display: block; color: var(--muted); font-size: 11px; }
 .area-card strong { display: block; margin-top: 2px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.area-card small { display: block; margin-top: 2px; }
 
-.table-tools { margin-bottom: 8px; }
-.search { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); flex: 1; }
+.table-tools { margin-bottom: 8px; min-width: 0; }
+.table-tools .primary { flex: none; white-space: nowrap; }
+.search { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); flex: 1 1 10rem; min-width: 0; }
 .search input, .field input[type="text"], .field select, select {
   width: 100%;
+  min-width: 0;
   border: 1px solid #b7c6d2;
   border-radius: 6px;
   padding: 7px 8px;
   background: white;
 }
 
-.table-scroll { overflow: auto; max-height: calc(100vh - 250px); border: 1px solid var(--line); border-radius: 8px; background: white; }
+.table-scroll { overflow: auto; max-width: 100%; min-width: 0; max-height: calc(100vh - 250px); border: 1px solid var(--line); border-radius: 8px; background: white; }
 table { border-collapse: collapse; width: max-content; min-width: 100%; font-size: 13px; }
 th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; white-space: nowrap; }
 th { background: #eef3f6; }

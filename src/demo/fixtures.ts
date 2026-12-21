@@ -217,6 +217,43 @@ const catalog: CatalogEntry[] = [
   ),
 ];
 
+function gratingPiece(
+  id: number,
+  assemblyPos: string,
+  height: number,
+  lengthNet: number,
+  weightKg: number,
+): CatalogEntry {
+  return entry(
+    {
+      id,
+      class: "IfcPlate",
+      product: { name: "PLATE", description: "Grelha / chapa de piso", objectType: "Grelha" },
+      properties: [
+        { name: "IFCREAM", properties: [
+          text("ASSEMBLY_POS", assemblyPos),
+          text("PART_POS", `${assemblyPos}/${id}`),
+          text("PROFILE", "CHAPA30X800"),
+          text("MATERIAL", "GRATING 30X3"),
+          length("HEIGHT", height),
+          length("WIDTH", 30),
+          length("LENGTH_NET", lengthNet),
+          length("LENGTH_GROSS", lengthNet),
+          mass("WEIGHT", weightKg),
+          mass("WEIGHT_NET", weightKg),
+        ] },
+      ],
+    },
+    { min: { x: 8.8, y: 1.2, z: 3.2 }, max: { x: 8.8 + height / 1000, y: 1.2 + lengthNet / 1000, z: 3.23 } },
+  );
+}
+
+catalog.push(gratingPiece(201, "CACD2", 1305.004, 1457.494, 50.606));
+for (let index = 0; index < 12; index += 1) {
+  catalog.push(gratingPiece(202 + index, "CACD1", 800.005, 275, 6.133));
+}
+catalog.push(gratingPiece(214, "CACD1", 800.005, 300, 6.7));
+
 for (let index = 1; index <= 17; index += 1) {
   const id = 100 + index;
   catalog.push(entry(
@@ -236,6 +273,12 @@ for (let index = 1; index <= 17; index += 1) {
 }
 
 export const DEMO_MODEL_ID = "modelo-demonstracao";
+
+/** 1× CACD2 + 12× CACD1 iguais, para o agrupamento do separador Áreas. */
+export const DEMO_AREA_GROUP_IDS = [201, ...Array.from({ length: 12 }, (_, index) => 202 + index)];
+
+/** Duas CACD1 iguais e uma CACD1 com outro comprimento. */
+export const DEMO_AREA_SPLIT_IDS = [202, 203, 214];
 
 export const DEMO_COLUMN_SETS: ColumnSet[] = [
   {

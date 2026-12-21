@@ -54,7 +54,7 @@ Dica: as etiquetas são marcações do visualizador. Guarde uma **Vista** (menu 
 
 ### 5. Áreas em planta
 
-O separador **Áreas** calcula a área em planta das peças selecionadas (grelhas, chapas de piso, revestimentos). A largura útil é, por omissão, o maior valor entre `WIDTH` e `HEIGHT`; o comprimento vem de `LENGTH_NET` (ou `LENGTH_GROSS` se faltar). A tabela mostra `Assembly_POS`, `Width`, `Length`, `Área` e `Peso`, com totais em m² e kg/t. **Exportar CSV** grava essas colunas e a linha de total.
+O separador **Áreas** calcula a área em planta das peças selecionadas (grelhas, chapas de piso, revestimentos). A largura útil é, por omissão, o maior valor entre `WIDTH` e `HEIGHT`; o comprimento vem de `LENGTH_NET` (ou `LENGTH_GROSS` se faltar). Peças com o mesmo `Assembly_POS`, a mesma largura e o mesmo comprimento (comparados em milímetros, a 0,001 mm) ficam numa linha. A tabela mostra `Assembly_POS`, `Qt`, `Width`, `Length`, `Área` (unitária), `Área total`, `Peso` (unitário) e `Peso total`. A linha de total soma a quantidade de peças, a área total e o peso total. **Exportar CSV** grava as mesmas colunas, com `Quantidade` no cabeçalho, e a linha de total. Se mudar a origem da largura, do comprimento ou do peso, a tabela volta a agrupar com os valores ativos.
 
 ### 6. Tabela e CSV
 

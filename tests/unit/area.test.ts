@@ -167,20 +167,165 @@ describe("totais, omissões e CSV", () => {
       weightSource: "WEIGHT",
     });
     const csv = areaTableToCsv(table);
-    expect(csv.startsWith("\uFEFFAssembly_POS;Width;Length;Área;Peso\r\n")).toBe(true);
-    expect(csv).toContain("CACD2;1\u00a0305 mm;1\u00a0457,49 mm;1,902 m²;50 kg\r\n");
-    expect(csv).toContain("C001;616,1 mm;7\u00a0530,45 mm;4,64 m²;50 kg\r\n");
+    expect(csv.startsWith("\uFEFFAssembly_POS;Quantidade;Width;Length;Área;Área total;Peso;Peso total\r\n")).toBe(true);
+    expect(csv).toContain("CACD2;1;1\u00a0305 mm;1\u00a0457,49 mm;1,902 m²;1,902 m²;50 kg;50 kg\r\n");
+    expect(csv).toContain("C001;1;616,1 mm;7\u00a0530,45 mm;4,64 m²;4,64 m²;50 kg;50 kg\r\n");
     const totalArea = 1.305 * 1.45749 + 0.6161 * 7.53045;
     expect(table.totalAreaM2).toBeCloseTo(totalArea, 8);
-    expect(csv).toContain(`Total · 2 peças;;;${table.totalAreaText};100 kg\r\n`);
+    expect(csv).toContain(`Total · 2 peças;2;;;;${table.totalAreaText};;100 kg\r\n`);
   });
 
   it("ordena e filtra as linhas sem perder o total numérico", () => {
     const table = buildAreaTable([cladding, grating]);
-    const sorted = sortAreaTable(table, 3, "desc");
+    const sorted = sortAreaTable(table, 4, "desc");
     expect(sorted.rows[0].assemblyPos).toBe("C001");
     const filtered = filterAreaTable(table, "cacd2");
     expect(filtered.rows).toHaveLength(1);
+    expect(filtered.pieceCount).toBe(1);
     expect(filtered.totalAreaM2).toBeCloseTo(1.90202445, 8);
+  });
+});
+
+function gratingCopy(
+  id: number,
+  assemblyPos: string,
+  height: number,
+  lengthNet: number,
+  weightKg: number,
+  extra: Property[] = [],
+): InquiredObject {
+  return piece(id, [
+    ...(assemblyPos ? [text("ASSEMBLY_POS", assemblyPos)] : []),
+    length("HEIGHT", height),
+    length("WIDTH", 30),
+    length("LENGTH_NET", lengthNet),
+    mass("WEIGHT", weightKg),
+    ...extra,
+  ]);
+}
+
+describe("agrupamento de peças iguais", () => {
+  const cacd2 = gratingCopy(201, "CACD2", 1305.004, 1457.494, 50.606);
+  const cacd1 = Array.from({ length: 12 }, (_, index) => gratingCopy(202 + index, "CACD1", 800.005, 275, 6.133));
+
+  it("agrupa 1× CACD2 e 12× CACD1 e soma quantidade, área e peso", () => {
+    const table = buildAreaTable([cacd2, ...cacd1]);
+    expect(table.pieceCount).toBe(13);
+    expect(table.groupCount).toBe(2);
+    expect(table.rows).toHaveLength(2);
+    expect(table.rows[0].assemblyPos).toBe("CACD2");
+    expect(table.rows[0].quantity).toBe(1);
+    expect(table.rows[0].widthText).toBe("1\u00a0305,004 mm");
+    expect(table.rows[0].lengthText).toBe("1\u00a0457,494 mm");
+    expect(table.rows[0].areaText).toBe("1,902 m²");
+    expect(table.rows[0].weightText).toBe("50,606 kg");
+    expect(table.rows[1].assemblyPos).toBe("CACD1");
+    expect(table.rows[1].quantity).toBe(12);
+    expect(table.rows[1].quantityText).toBe("12");
+    expect(table.rows[1].widthText).toBe("800,005 mm");
+    expect(table.rows[1].lengthText).toBe("275 mm");
+    expect(table.rows[1].areaText).toBe("0,22 m²");
+    expect(table.rows[1].totalAreaText).toBe("2,64 m²");
+    expect(table.rows[1].weightText).toBe("6,133 kg");
+    expect(table.rows[1].totalWeightText).toBe("73,596 kg");
+    expect(table.totalAreaM2).toBeCloseTo(4.542052, 6);
+    expect(table.totalWeightKg).toBeCloseTo(124.202, 6);
+    expect(table.totalAreaText).toBe("4,542 m²");
+    expect(table.totalWeightText).toBe("124,202 kg");
+    expect(table.totalCells[1]).toBe("13");
+    expect(table.totalCells[5]).toBe("4,542 m²");
+    expect(table.totalCells[7]).toBe("124,202 kg");
+  });
+
+  it("não agrupa o mesmo Assembly_POS com Width ou Length diferentes", () => {
+    const otherLength = gratingCopy(214, "CACD1", 800.005, 300, 6.7);
+    const otherWidth = gratingCopy(215, "CACD1", 900, 275, 7);
+    const table = buildAreaTable([cacd1[0], cacd1[1], otherLength, otherWidth]);
+    expect(table.rows).toHaveLength(3);
+    expect(table.rows.map((row) => [row.assemblyPos, row.quantity, row.widthMm, row.lengthMm])).toEqual([
+      ["CACD1", 2, 800.005, 275],
+      ["CACD1", 1, 800.005, 300],
+      ["CACD1", 1, 900, 275],
+    ]);
+    expect(table.pieceCount).toBe(4);
+  });
+
+  it("agrupa ruído de vírgula flutuante e trata Assembly_POS vazio", () => {
+    const noisy = gratingCopy(301, "CACD1", 800.0050004, 275.0000002, 6.133);
+    const grouped = buildAreaTable([cacd1[0], noisy]);
+    expect(grouped.rows).toHaveLength(1);
+    expect(grouped.rows[0].quantity).toBe(2);
+
+    const untitledA = piece(401, [
+      text("PART_POS", "CH-A"),
+      length("HEIGHT", 100),
+      length("WIDTH", 20),
+      length("LENGTH_NET", 200),
+      mass("WEIGHT", 1),
+    ], "  ");
+    const untitledB = piece(402, [
+      text("PART_POS", "CH-A"),
+      length("HEIGHT", 100),
+      length("WIDTH", 20),
+      length("LENGTH_NET", 200),
+      mass("WEIGHT", 1),
+    ], "  ");
+    const untitledC = piece(403, [
+      text("PART_POS", "CH-B"),
+      length("HEIGHT", 100),
+      length("WIDTH", 20),
+      length("LENGTH_NET", 200),
+      mass("WEIGHT", 1),
+    ], "  ");
+    const emptyPos = buildAreaTable([untitledA, untitledB, untitledC]);
+    expect(emptyPos.rows.map((row) => [row.assemblyPos, row.quantity])).toEqual([
+      ["CH-A", 2],
+      ["CH-B", 1],
+    ]);
+  });
+
+  it("volta a agrupar quando muda a origem da largura", () => {
+    const left = piece(501, [
+      text("ASSEMBLY_POS", "PX"),
+      length("WIDTH", 100),
+      length("HEIGHT", 200),
+      length("LENGTH_NET", 300),
+      mass("WEIGHT", 4),
+    ]);
+    const right = piece(502, [
+      text("ASSEMBLY_POS", "PX"),
+      length("WIDTH", 100),
+      length("HEIGHT", 250),
+      length("LENGTH_NET", 300),
+      mass("WEIGHT", 5),
+    ]);
+    const automatic = buildAreaTable([left, right]);
+    expect(automatic.rows).toHaveLength(2);
+    const byWidth = buildAreaTable([left, right], {
+      widthSource: "WIDTH",
+      lengthSource: "LENGTH_NET",
+      weightSource: "WEIGHT",
+    });
+    expect(byWidth.rows).toHaveLength(1);
+    expect(byWidth.rows[0].quantity).toBe(2);
+    expect(byWidth.rows[0].widthMm).toBe(100);
+    expect(byWidth.rows[0].totalWeightKg).toBe(9);
+  });
+
+  it("exporta o agrupamento, ordena por quantidade e filtra", () => {
+    const table = buildAreaTable([cacd2, ...cacd1]);
+    const csv = areaTableToCsv(table);
+    expect(csv).toContain("CACD1;12;800,005 mm;275 mm;0,22 m²;2,64 m²;6,133 kg;73,596 kg\r\n");
+    expect(csv).toContain("Total · 13 peças;13;;;;4,542 m²;;124,202 kg\r\n");
+
+    const byQty = sortAreaTable(table, 1, "desc");
+    expect(byQty.rows[0].assemblyPos).toBe("CACD1");
+    expect(byQty.rows[0].quantity).toBe(12);
+
+    const filtered = filterAreaTable(table, "cacd1");
+    expect(filtered.rows).toHaveLength(1);
+    expect(filtered.pieceCount).toBe(12);
+    expect(filtered.totalAreaText).toBe("2,64 m²");
+    expect(filtered.totalWeightText).toBe("73,596 kg");
   });
 });
