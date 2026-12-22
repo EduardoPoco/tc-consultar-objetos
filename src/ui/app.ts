@@ -35,7 +35,9 @@ import { escapeHtml, plural, setHtml } from "./html";
 import { PROGRESS_DELAY_MS } from "../host/selectionGate";
 import { FEATURES } from "../features";
 import { DEFAULT_AREA_OPTIONS } from "../domain/area";
+import { DEFAULT_LENGTH_OPTIONS } from "../domain/length";
 import { areaPanelHtml, areaTableToCsv, paintAreas, presentedAreaTable, readAreaOptions, type AreaViewState } from "./areas";
+import { lengthPanelHtml, lengthTableToCsv, paintLengths, presentedLengthTable, readLengthOptions, type LengthViewState } from "./lengths";
 
 declare global {
   interface Window {
@@ -46,7 +48,7 @@ declare global {
   }
 }
 import { readWorkbook } from "../domain/workbook";
-type TabId = "consultar" | "tabela" | "areas" | "definicoes" | "conjuntos" | "fabrico" | "cores" | "acerca";
+type TabId = "consultar" | "tabela" | "areas" | "comprimentos" | "definicoes" | "conjuntos" | "fabrico" | "cores" | "acerca";
 
 interface UiState {
   tab: TabId;
@@ -72,6 +74,7 @@ interface UiState {
   tableSort: { index: number; direction: "asc" | "desc" } | null;
   tablePage: number;
   areas: AreaViewState;
+  lengths: LengthViewState;
   searchCatalog: InquiredObject[] | null;
   searchHits: InquiredObject[];
   searchMessage: string;
@@ -84,6 +87,7 @@ const TABS: Array<{ id: TabId; label: string }> = [
   { id: "consultar", label: "Consultar" },
   { id: "tabela", label: "Tabela" },
   { id: "areas", label: "Áreas" },
+  { id: "comprimentos", label: "Comprimentos" },
   { id: "cores", label: "Cores" },
   { id: "definicoes", label: "Definições" },
   ...(FEATURES.conjuntos ? [{ id: "conjuntos" as const, label: "Conjuntos" }] : []),
@@ -125,6 +129,11 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
     tablePage: 0,
     areas: {
       options: { ...DEFAULT_AREA_OPTIONS },
+      filter: "",
+      sort: null,
+    },
+    lengths: {
+      options: { ...DEFAULT_LENGTH_OPTIONS },
       filter: "",
       sort: null,
     },
@@ -378,6 +387,24 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
     sync();
   }
 
+  function onExportLengths(): void {
+    const objects = host.snapshot().objects.map((object) => applyFabrication(object, ui.dataset));
+    if (objects.length === 0) {
+      ui.feedback = "Nada para exportar. Selecione peças para calcular os metros lineares.";
+      sync();
+      return;
+    }
+    const table = presentedLengthTable(objects, ui.lengths);
+    if (table.rows.length === 0) {
+      ui.feedback = "Nada para exportar. Nenhuma peça corresponde à pesquisa.";
+      sync();
+      return;
+    }
+    downloadCsv(lengthTableToCsv(table), "consulta-comprimentos.csv");
+    ui.feedback = "CSV de comprimentos transferido. Separador «;» e codificação UTF-8, para o Excel em português.";
+    sync();
+  }
+
   function onSaveSet(): void {
     const input = root.querySelector<HTMLInputElement>("#set-name");
     const name = input?.value.trim() ?? "";
@@ -456,6 +483,18 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
         }
         return;
       }
+      if (action === "sort-lengths") {
+        const index = Number(target.closest<HTMLElement>("[data-col]")?.dataset.col);
+        if (Number.isFinite(index)) {
+          const current = state.lengths.sort;
+          state.lengths.sort = {
+            index,
+            direction: current?.index === index && current.direction === "asc" ? "desc" : "asc",
+          };
+          sync();
+        }
+        return;
+      }
       if (action === "sort") {
         state.sort = state.sort === "asc" ? "desc" : "asc";
         sync();
@@ -483,6 +522,7 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
       if (action === "reset") void onReset();
       if (action === "export") onExport();
       if (action === "export-areas") onExportAreas();
+      if (action === "export-lengths") onExportLengths();
       if (action === "save-set") onSaveSet();
       if (action === "apply-set") onApplySet(target.closest<HTMLElement>("[data-id]")?.dataset.id ?? "");
       if (action === "delete-set") onDeleteSet(target.closest<HTMLElement>("[data-id]")?.dataset.id ?? "");
@@ -544,6 +584,11 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
         sync();
         return;
       }
+      if (target.id === "length-source" || target.id === "length-weight-source") {
+        state.lengths.options = readLengthOptions(scope, state.lengths.options);
+        sync();
+        return;
+      }
       if (target.id === "column-set") {
         state.activeSetName = target.value;
         saveColumnSetChoice(localStorage, state.activeSetName);
@@ -596,6 +641,11 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
       if (target.id === "area-search") {
         state.areas.filter = target.value;
         paintAreas(scope, viewer.snapshot().objects.map((object) => applyFabrication(object, state.dataset)), state.areas);
+        return;
+      }
+      if (target.id === "length-search") {
+        state.lengths.filter = target.value;
+        paintLengths(scope, viewer.snapshot().objects.map((object) => applyFabrication(object, state.dataset)), state.lengths);
         return;
       }
       if (target.id === "label-color" || target.id === "highlight-color") {
@@ -739,6 +789,7 @@ function paint(root: HTMLElement, host: ViewerHost, state: UiState, showProgress
   paintActions(root, state, snapshot.objects.length, snapshot.isolated, snapshot.labels.length);
   paintTable(root, state, objects);
   paintAreas(root, objects, state.areas);
+  paintLengths(root, objects, state.lengths);
   const report = root.querySelector("#fabrico-relatorio");
   if (report) report.innerHTML = reportHtml(state.dataset?.report ?? null, state.dataset?.fileName ?? "");
   paintColorControls(root, state);
@@ -1228,6 +1279,7 @@ function shell(host: ViewerHost): string {
         <p id="table-empty" class="muted"></p>
       </div>
       ${areaPanelHtml()}
+      ${lengthPanelHtml()}
       <div id="panel-definicoes" role="tabpanel" aria-labelledby="tab-definicoes" hidden>
         <label class="field">Conjunto de colunas da Tabela de dados
           <span class="inline">
@@ -1305,7 +1357,8 @@ function shell(host: ViewerHost): string {
           <p>Inspirada no Inquire Objects da Construsoft, sem depender dessa licença.${storedLocally()}</p>
           <ul>
             <li>As etiquetas são colocadas em todos os objetos selecionados, em lotes, com progresso e um botão para cancelar. Limpar etiquetas remove todas as que esta extensão criou.</li>
-            <li>As unidades seguem a API: comprimentos em mm, áreas em m², volumes em m³, massas em kg.</li>
+            <li>As unidades seguem a API: comprimentos em mm, áreas em m², volumes em m³, massas em kg. As caixas delimitadoras vêm em metros e passam a milímetros no cálculo.</li>
+            <li>O separador Comprimentos mede metros lineares pela propriedade LENGTH ou pela caixa delimitadora do objeto selecionado.</li>
             <li>Fora do Trimble Connect abre um modelo de demonstração.</li>
           </ul>
           ${diagnosticsHtml()}
@@ -1331,7 +1384,7 @@ function demoStage(pieces: DemoPiece[]): string {
       <div class="demo-actions">
         <button type="button" data-action="select-clear" data-testid="limpar-selecao">Limpar seleção</button>
         <button type="button" data-action="select-sample" data-testid="selecionar-amostra">Viga e pilares</button>
-        <button type="button" data-action="select-many" data-testid="selecionar-muitos">Selecionar 27 peças</button>
+        <button type="button" data-action="select-many" data-testid="selecionar-muitos">Selecionar 30 peças</button>
       </div>
     </div>
     <div class="plan-wrap">

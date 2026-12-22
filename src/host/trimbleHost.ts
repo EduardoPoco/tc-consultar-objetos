@@ -477,7 +477,7 @@ export async function createTrimbleHost(connection?: WorkspaceConnection): Promi
         if (shouldStop()) return { objects, cancelled: true };
         const chunk = part.missing.slice(start, start + PROPERTY_BATCH);
         const properties = await api.viewer.getObjectProperties(part.modelId, chunk);
-        for (const raw of properties) part.cached.set(raw.id, toInquiredObject(part.modelId, raw, null));
+        for (const raw of properties) part.cached.set(raw.id, toInquiredObject(part.modelId, raw, null, false));
         catalogCache.set(part.modelId, part.cached);
         loaded += chunk.length;
         onProgress(loaded, total);
@@ -517,11 +517,13 @@ async function loadObjects(
       if (shouldStop()) return { objects, cancelled: true };
       const chunk = ids.slice(start, start + PROPERTY_BATCH);
       const properties = await api.viewer.getObjectProperties(modelId, chunk);
+      const boxes = await fetchBoundingBoxes(api, modelId, chunk);
       const byId = new Map(properties.map((raw) => [raw.id, raw]));
       for (const runtimeId of chunk) {
         const raw = byId.get(runtimeId) ?? { id: runtimeId };
-        const box = raw.position ? boxFromPosition(raw.position) : null;
-        objects.push(toInquiredObject(modelId, raw, box));
+        const real = boxes.get(runtimeId) ?? null;
+        const box = real ?? (raw.position ? boxFromPosition(raw.position) : null);
+        objects.push(toInquiredObject(modelId, raw, box, Boolean(real)));
       }
       loaded += chunk.length;
       onBatch(loaded);
@@ -529,6 +531,27 @@ async function loadObjects(
     }
   }
   return { objects, cancelled: false };
+}
+
+async function fetchBoundingBoxes(
+  api: WorkspaceLike,
+  modelId: string,
+  ids: number[],
+): Promise<Map<number, Box3>> {
+  const boxes = new Map<number, Box3>();
+  try {
+    const found = await api.viewer.getObjectBoundingBoxes(modelId, ids);
+    for (const box of found ?? []) {
+      if (!box?.boundingBox?.min || !box.boundingBox.max || !Number.isFinite(box.id)) continue;
+      boxes.set(box.id, {
+        min: { x: box.boundingBox.min.x, y: box.boundingBox.min.y, z: box.boundingBox.min.z },
+        max: { x: box.boundingBox.max.x, y: box.boundingBox.max.y, z: box.boundingBox.max.z },
+      });
+    }
+  } catch {
+    return boxes;
+  }
+  return boxes;
 }
 
 async function attachBoxes(

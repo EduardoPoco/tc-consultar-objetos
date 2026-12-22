@@ -128,7 +128,12 @@ export function objectTitle(raw: RawObject): string {
     || (raw.class ? `${raw.class} ${raw.id}` : `#${raw.id}`);
 }
 
-export function toInquiredObject(modelId: string, raw: RawObject, box: Box3 | null): InquiredObject {
+export function toInquiredObject(
+  modelId: string,
+  raw: RawObject,
+  box: Box3 | null,
+  boxFromViewer = Boolean(box),
+): InquiredObject {
   const withProduct = includeProduct(raw);
   return {
     modelId,
@@ -137,6 +142,7 @@ export function toInquiredObject(modelId: string, raw: RawObject, box: Box3 | nu
     className: raw.class ?? "",
     raw: withProduct,
     box,
+    boxFromViewer: Boolean(box) && boxFromViewer,
   };
 }
 
