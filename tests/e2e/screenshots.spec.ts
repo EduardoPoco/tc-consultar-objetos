@@ -76,6 +76,31 @@ test("06 isolar e colorir", async ({ page }) => {
   await shot(page, "06-isolar-e-colorir.png");
 });
 
+test("17 comprimentos do guarda-corpo BOCE13", async ({ page }) => {
+  await page.getByRole("button", { name: "Guarda-corpo BOCE13" }).click();
+  await page.getByRole("tab", { name: "Comprimentos" }).click();
+  await expect(page.locator("#length-total")).toHaveText("3,5 m");
+  await shot(page, "17-comprimentos-boce13.png");
+});
+
+test("18 comprimentos em painel estreito", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/?demo=1");
+  await page.evaluate(() => {
+    document.querySelector(".shell")?.setAttribute("data-mode", "trimble");
+  });
+  await expect(page.getByRole("heading", { name: "POÇO" })).toBeVisible();
+  await page.evaluate(() => {
+    window.__consultar?.emitSelection([11, 12, 13, 14]);
+  });
+  await expect(page.getByTestId("contagem")).toContainText("4");
+  await page.getByRole("tab", { name: "Comprimentos" }).click();
+  await expect(page.locator("#length-total")).toHaveText("11,762 m");
+  await expect(page.getByTestId("exportar-comprimentos")).toBeVisible();
+  await page.getByTestId("tabela-comprimentos").scrollIntoViewIfNeeded();
+  await shot(page, "18-comprimentos-painel-estreito.png");
+});
+
 test("10 cores com legenda", async ({ page }) => {
   await page.getByRole("tab", { name: "Cores" }).click();
   await expect(page.getByTestId("propriedade-cor").locator("option", { hasText: "Material / Grau" })).toBeAttached();
@@ -83,6 +108,6 @@ test("10 cores com legenda", async ({ page }) => {
   await page.getByTestId("aplicar-cores").click();
   await expect(page.getByTestId("legenda")).toContainText("S275JR");
   await expect(page.getByTestId("legenda")).toContainText("S355");
-  await expect(page.locator(".piece.is-colored")).toHaveCount(10);
+  await expect(page.locator(".piece.is-colored")).toHaveCount(13);
   await shot(page, "10-cores-legenda.png");
 });

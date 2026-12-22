@@ -60,6 +60,8 @@ export interface InquiredObject {
   className: string;
   raw: RawObject;
   box: Box3 | null;
+  /** True when `box` came from `viewer.getObjectBoundingBoxes`, not from a padded position. */
+  boxFromViewer?: boolean;
 }
 
 export interface PropItem {
@@ -151,4 +153,4 @@ export const EXAMPLE_SET: NamedPropertySet = {
 
 export const APP_NAME = "POÇO";
 export const APP_SUBTITLE = "Consultar objetos";
-export const APP_VERSION = "1.3.0";
+export const APP_VERSION = "1.4.0";

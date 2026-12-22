@@ -30,7 +30,7 @@ export function createDemoHost(options: DemoHostOptions): DemoHost {
     const objects = selected.flatMap((runtimeId) => {
       const entry = findDemoEntry(runtimeId);
       if (!entry) return [];
-      return [toInquiredObject(DEMO_MODEL_ID, entry.raw, entry.box)];
+      return [toInquiredObject(DEMO_MODEL_ID, entry.raw, entry.box, true)];
     });
     return { objects, total: selected.length };
   };
@@ -170,7 +170,7 @@ function catalogObjects() {
   return demoCatalog().flatMap((entry) => {
     const runtimeId = entry.raw.id;
     const known = findDemoEntry(runtimeId);
-    return known ? [toInquiredObject(DEMO_MODEL_ID, known.raw, known.box)] : [];
+    return known ? [toInquiredObject(DEMO_MODEL_ID, known.raw, known.box, true)] : [];
   });
 }
 

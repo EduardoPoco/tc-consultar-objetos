@@ -56,19 +56,27 @@ Dica: as etiquetas são marcações do visualizador. Guarde uma **Vista** (menu 
 
 O separador **Áreas** calcula a área em planta das peças selecionadas (grelhas, chapas de piso, revestimentos). A largura útil é, por omissão, o maior valor entre `WIDTH` e `HEIGHT`; o comprimento vem de `LENGTH_NET` (ou `LENGTH_GROSS` se faltar). Peças com o mesmo `Assembly_POS`, a mesma largura e o mesmo comprimento (comparados em milímetros, a 0,001 mm) ficam numa linha. A tabela mostra `Assembly_POS`, `Qt`, `Width`, `Length`, `Área` (unitária), `Área total`, `Peso` (unitário) e `Peso total`. A linha de total soma a quantidade de peças, a área total e o peso total. **Exportar CSV** grava as mesmas colunas, com `Quantidade` no cabeçalho, e a linha de total. Se mudar a origem da largura, do comprimento ou do peso, a tabela volta a agrupar com os valores ativos.
 
-### 6. Tabela e CSV
+### 6. Comprimentos (metros lineares)
+
+O separador **Comprimentos** mede os metros lineares das peças e dos conjuntos selecionados, incluindo guarda-corpos como `BOCE13` que não têm `LENGTH_NET` nem `LENGTH_GROSS` ao nível do conjunto. A caixa delimitadora vem de `viewer.getObjectBoundingBoxes(modelId, objectRuntimeIds)`: cada resultado traz `id` e `boundingBox.min` / `boundingBox.max` com `x`, `y` e `z`. A posição do objeto está em metros; a API 0.3.40 documenta a caixa também em metros. A extensão converte para milímetros e, se a caixa já vier em milímetros (lado maior que 300, ou coordenadas de obra), deixa-a como está. Uma caixa sintética feita só a partir da posição do objeto não entra na medida.
+
+Por omissão a origem é automática: `LENGTH_NET`, senão `LENGTH_GROSS`, senão a maior dimensão em planta da caixa (`máx. ΔX, ΔY`). Também pode escolher a diagonal em planta (`√(ΔX² + ΔY²)`), a maior dimensão 3D, só `ΔX` / `ΔY` / `ΔZ`, ou `LENGTH_NET` / `LENGTH_GROSS` com recurso à caixa. As dimensões `ΔX`, `ΔY` e `ΔZ` aparecem para validar a medida. Peças com o mesmo `Assembly_POS` e o mesmo comprimento ficam numa linha. Os cartões mostram peças, comprimento total em metros e peso total. **Exportar CSV** grava as mesmas colunas e a linha de total.
+
+![Conjunto BOCE13 selecionado, com 3,5 m de comprimento pela caixa delimitadora](docs/imagens/17-comprimentos-boce13.png)
+
+### 7. Tabela e CSV
 
 O separador **Tabela** põe cada peça numa linha e cada propriedade marcada numa coluna. A primeira coluna identifica a peça (nome e, se existir, a marca de conjunto). A última linha soma pesos, áreas e comprimentos de todos os objetos selecionados, com a unidade; nas colunas de texto mostra o número de peças. A pesquisa filtra as colunas. Um clique no cabeçalho ordena. Não há limite de objetos na tabela: as propriedades são lidas em lotes, com progresso e um botão para cancelar. **Exportar CSV** segue esta disposição, com a linha de total, separador `;` e BOM UTF-8.
 
 ![Tabela filtrada por «peso», com uma linha por peça e o total em quilogramas](docs/imagens/05-tabela-pesquisa-csv.png)
 
-### 7. Isolar e colorir
+### 8. Isolar e colorir
 
 **Isolar e colorir** deixa visíveis só os objetos da consulta e pinta-os com a cor de realce. **Repor** devolve a visibilidade e as cores do modelo, sem apagar as etiquetas.
 
 ![Viga e dois pilares isolados a laranja e o resto da planta esbatido](docs/imagens/06-isolar-e-colorir.png)
 
-### 8. Cores
+### 9. Cores
 
 No separador **Cores**, escolha uma propriedade do modelo, por exemplo o grau do material. As percentagens e as datas recebem um gradiente, do vermelho ao verde; os textos recebem uma cor por categoria. A legenda fica no painel. **Repor** devolve as cores do modelo.
 
@@ -138,6 +146,7 @@ O modo de demonstração cobre o painel, a seleção, as etiquetas, a tabela, o 
 - o evento `viewer.onSelectionChanged` e `viewer.getObjectProperties` com um modelo IFC ou Tekla;
 - os conjuntos de colunas reais da Tabela de dados (`API.dataTable`); se a API recusar, a extensão passa a usar as propriedades dos objetos;
 - a posição das etiquetas (`markup.addTextMarkup`). A caixa vem de `viewer.getObjectBoundingBoxes` (a posição do objeto, em metros, só serve de recurso). A marcação pede milímetros: uma caixa maior que 300, uma coordenada acima de 2000, ou uma caixa minúscula longe da origem fica como está; o resto passa de metros para milímetros. A folga é de 600 mm em X e 400 mm em Z. O separador **Acerca** mostra o último erro e quantas etiquetas foram criadas;
+- as caixas reais da seleção (`viewer.getObjectBoundingBoxes`) usadas no separador **Comprimentos**. No Trimble Connect, um conjunto (`IfcElementAssembly`) devolve a caixa do conjunto; cada modelo pede-se à parte. A caixa da API 0.3.40 está documentada em metros;
 - `isolateEntities` e `setObjectState` (cor e `visible: "reset"` / `color: "reset"`). **Repor** não mexe na câmara;
 - guardar uma Vista e voltar a abri-la com as etiquetas;
 - o comportamento do iframe da extensão (armazenamento local no domínio `github.io`).
@@ -154,7 +163,7 @@ npm run dev
 
 Abra <http://127.0.0.1:5173/?demo=1> para o visualizador e <http://127.0.0.1:5173/?projeto=1> para a página do projeto. `?projeto=1&nome=Armazem` simula um projeto sem número de obra. `?semTabela=1` simula a Tabela de dados indisponível. Dentro de um iframe, a página liga-se ao Trimble Connect e escolhe o painel 3D ou a página do projeto conforme `extension.getHost()`.
 
-Os separadores **Conjuntos** e **Fabrico** estão desligados em `src/features.ts` (`FEATURES.conjuntos` e `FEATURES.fabrico`). Na página do projeto, **Modelos** e **Ligações** estão desligados da mesma forma (`FEATURES.modelos` e `FEATURES.ligacoes`). O código permanece; para os voltar a mostrar basta pôr o respetivo valor a `true`. Com os dois separadores do visualizador desligados, a ordem é Consultar, Tabela, Áreas, Cores, Definições, Acerca.
+Os separadores **Conjuntos** e **Fabrico** estão desligados em `src/features.ts` (`FEATURES.conjuntos` e `FEATURES.fabrico`). Na página do projeto, **Modelos** e **Ligações** estão desligados da mesma forma (`FEATURES.modelos` e `FEATURES.ligacoes`). O código permanece; para os voltar a mostrar basta pôr o respetivo valor a `true`. Com os dois separadores do visualizador desligados, a ordem é Consultar, Tabela, Áreas, Comprimentos, Cores, Definições, Acerca.
 
 ```bash
 npm test
@@ -162,7 +171,7 @@ npm run test:e2e
 npm run build
 ```
 
-`npm test` corre a formatação, o texto das etiquetas, a criação das marcações em lotes, o CSV, as áreas em planta, os atributos de produto, a leitura da seleção e o endereço do relatório. `npm run test:e2e` abre os modos de demonstração no Chromium. Para voltar a gerar as imagens de `docs/imagens/`:
+`npm test` corre a formatação, o texto das etiquetas, a criação das marcações em lotes, o CSV, as áreas em planta, os metros lineares, os atributos de produto, a leitura da seleção e o endereço do relatório. `npm run test:e2e` abre os modos de demonstração no Chromium. Para voltar a gerar as imagens de `docs/imagens/`:
 
 ```bash
 npx playwright test tests/e2e/screenshots.spec.ts tests/e2e/projeto-screenshots.spec.ts
@@ -174,4 +183,4 @@ Nas definições do repositório, **Settings → Pages → Build and deployment 
 
 ## Versão
 
-1.3.0
+1.4.0

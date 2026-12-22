@@ -4,7 +4,7 @@ const T = PropertyType;
 
 export interface DemoPiece {
   runtimeId: number;
-  kind: "column" | "beam" | "slab" | "plate" | "rail" | "grating" | "cladding";
+  kind: "column" | "beam" | "slab" | "plate" | "rail" | "grating" | "cladding" | "assembly";
   kicker: string;
   short: string;
   ariaLabel: string;
@@ -215,6 +215,59 @@ const catalog: CatalogEntry[] = [
     { min: { x: 7.2, y: 3.2, z: 0 }, max: { x: 7.82, y: 10.73, z: 0.03 } },
     { runtimeId: 10, kind: "cladding", kicker: "Revest.", short: "C001", ariaLabel: "Revestimento C001", left: "58%", top: "60%", width: "16%", height: "14%", side: "right" },
   ),
+  entry(
+    {
+      id: 11,
+      class: "IfcElementAssembly",
+      product: { name: "BOCE13", description: "Guarda-corpo de plataforma", objectType: "Guarda-corpo" },
+      properties: [
+        { name: "IFCREAM", properties: [
+          text("ASSEMBLY_POS", "BOCE13"),
+          text("NAME", "Guarda-corpo BOCE13"),
+          mass("WEIGHT", 40.992),
+          mass("WEIGHT_NET", 40.992),
+        ] },
+      ],
+    },
+    { min: { x: 8.0, y: 0.0, z: 3.2 }, max: { x: 11.5, y: 0.12, z: 4.3 } },
+    { runtimeId: 11, kind: "assembly", kicker: "Conjunto", short: "BOCE13", ariaLabel: "Guarda-corpo BOCE13", left: "22%", top: "82%", width: "28%", height: "10%", side: "up" },
+  ),
+  entry(
+    {
+      id: 12,
+      class: "IfcMember",
+      product: { name: "Corrimão", description: "Corrimão do guarda-corpo BOCE13", objectType: "Corrimão" },
+      properties: [
+        { name: "IFCREAM", properties: [
+          text("ASSEMBLY_POS", "BOCE13"),
+          text("PART_POS", "BOCE13/1"),
+          text("PROFILE", "PD42.4*2.6"),
+          length("WIDTH", 42.4),
+          length("HEIGHT", 42.4),
+          length("LENGTH_NET", 3461.913),
+          length("LENGTH_GROSS", 3461.913),
+          mass("WEIGHT", 8.42),
+        ] },
+      ],
+    },
+    { min: { x: 8.0, y: 0.04, z: 4.22 }, max: { x: 11.461913, y: 0.0824, z: 4.2624 } },
+    { runtimeId: 12, kind: "rail", kicker: "Corrimão", short: "BOCE13/1", ariaLabel: "Corrimão BOCE13", left: "52%", top: "82%", width: "22%", height: "8%", side: "up" },
+  ),
+  entry(
+    {
+      id: 15,
+      class: "IfcElementAssembly",
+      product: { name: "BOCE15", description: "Guarda-corpo oblíquo", objectType: "Guarda-corpo" },
+      properties: [
+        { name: "IFCREAM", properties: [
+          text("ASSEMBLY_POS", "BOCE15"),
+          mass("WEIGHT", 28.5),
+        ] },
+      ],
+    },
+    { min: { x: 0.2, y: 6.4, z: 3.2 }, max: { x: 0.2 + 4 / Math.SQRT2, y: 6.4 + 4 / Math.SQRT2, z: 4.3 } },
+    { runtimeId: 15, kind: "assembly", kicker: "Oblíquo", short: "BOCE15", ariaLabel: "Guarda-corpo BOCE15", left: "76%", top: "82%", width: "16%", height: "10%", side: "left" },
+  ),
 ];
 
 function gratingPiece(
@@ -254,6 +307,27 @@ for (let index = 0; index < 12; index += 1) {
 }
 catalog.push(gratingPiece(214, "CACD1", 800.005, 300, 6.7));
 
+function railingAssembly(id: number, assemblyPos: string, originX: number, lengthM: number, weightKg: number): CatalogEntry {
+  return entry(
+    {
+      id,
+      class: "IfcElementAssembly",
+      product: { name: assemblyPos, description: "Guarda-corpo de plataforma", objectType: "Guarda-corpo" },
+      properties: [
+        { name: "IFCREAM", properties: [
+          text("ASSEMBLY_POS", assemblyPos),
+          mass("WEIGHT", weightKg),
+          mass("WEIGHT_NET", weightKg),
+        ] },
+      ],
+    },
+    { min: { x: originX, y: 11.2, z: 3.2 }, max: { x: originX + lengthM, y: 11.32, z: 4.3 } },
+  );
+}
+
+catalog.push(railingAssembly(13, "BOCE14", 8.0, 2.4, 31.2));
+catalog.push(railingAssembly(14, "BOCE14", 10.6, 2.4, 31.2));
+
 for (let index = 1; index <= 17; index += 1) {
   const id = 100 + index;
   catalog.push(entry(
@@ -279,6 +353,13 @@ export const DEMO_AREA_GROUP_IDS = [201, ...Array.from({ length: 12 }, (_, index
 
 /** Duas CACD1 iguais e uma CACD1 com outro comprimento. */
 export const DEMO_AREA_SPLIT_IDS = [202, 203, 214];
+
+/** Conjunto BOCE13 sem LENGTH, corrimão com LENGTH_NET, e dois BOCE14 iguais. */
+export const DEMO_LENGTH_ASSEMBLY_ID = 11;
+export const DEMO_LENGTH_PART_ID = 12;
+export const DEMO_LENGTH_GROUP_IDS = [13, 14];
+export const DEMO_LENGTH_DIAGONAL_ID = 15;
+export const DEMO_LENGTH_SELECTION_IDS = [11, 12, 13, 14];
 
 export const DEMO_COLUMN_SETS: ColumnSet[] = [
   {

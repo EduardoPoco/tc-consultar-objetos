@@ -188,7 +188,7 @@ button { cursor: pointer; }
   min-width: 0;
 }
 
-#panel-consultar, #panel-tabela, #panel-areas, #panel-definicoes, #panel-conjuntos, #panel-fabrico, #panel-cores, #panel-acerca { flex: 1; }
+#panel-consultar, #panel-tabela, #panel-areas, #panel-comprimentos, #panel-definicoes, #panel-conjuntos, #panel-fabrico, #panel-cores, #panel-acerca { flex: 1; }
 
 .source, .hint, .muted, .feedback { font-size: 13px; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; max-width: 100%; }
 .feedback { min-height: 1.2em; color: var(--blue-deep); }
@@ -435,6 +435,7 @@ legend { padding: 0 4px; font-size: 13px; }
 .piece-grating { background: #9fbf7a; }
 .piece-cladding { background: #7eb0d6; }
 .piece-rail { background: #c5d0d8; border-radius: 99px; }
+.piece-assembly { background: #7aa0c4; }
 .piece.is-selected { outline: 3px solid #8fd0ff; z-index: 2; }
 .piece.is-colored { color: #1c1408; border-color: white; }
 .piece.is-hidden { opacity: 0.12; filter: grayscale(1); }
