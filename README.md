@@ -66,7 +66,7 @@ Por omissão a origem é automática: `LENGTH_NET`, senão `LENGTH_GROSS`, senã
 
 ### 7. Tabela e CSV
 
-O separador **Tabela** põe cada peça numa linha e cada propriedade marcada numa coluna. A primeira coluna identifica a peça (nome e, se existir, a marca de conjunto). A última linha soma pesos, áreas e comprimentos de todos os objetos selecionados, com a unidade; nas colunas de texto mostra o número de peças. A pesquisa filtra as colunas. Um clique no cabeçalho ordena. Não há limite de objetos na tabela: as propriedades são lidas em lotes, com progresso e um botão para cancelar. **Exportar CSV** segue esta disposição, com a linha de total, separador `;` e BOM UTF-8.
+O separador **Tabela** agrupa as peças da mesma referência numa linha e põe cada propriedade marcada numa coluna. A primeira coluna identifica a peça (nome e, se existir, a marca de conjunto) e a segunda, `Qt`, mostra quantas peças dessa referência estão selecionadas. Os valores da linha são os de cada peça; se a mesma referência tiver valores diferentes, fica em linhas separadas. De início, a tabela está ordenada pela primeira propriedade. A última linha soma pesos, áreas e comprimentos de todos os objetos selecionados, com a unidade; nas colunas de texto mostra o número de peças. A pesquisa filtra as colunas. Um clique no cabeçalho ordena. Não há limite de objetos na tabela: as propriedades são lidas em lotes, com progresso e um botão para cancelar. **Exportar CSV** segue esta disposição, com `Quantidade` no cabeçalho, a linha de total, separador `;` e BOM UTF-8.
 
 ![Tabela filtrada por «peso», com uma linha por peça e o total em quilogramas](docs/imagens/05-tabela-pesquisa-csv.png)
 
