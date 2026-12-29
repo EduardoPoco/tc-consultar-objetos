@@ -7,9 +7,15 @@ export interface ParsedQuantity {
   unit: string;
 }
 
+/** Ordem inicial: a primeira propriedade, depois das colunas Peça e Quantidade. */
+export const DEFAULT_TABLE_SORT: { index: number; direction: "asc" | "desc" } = { index: 2, direction: "asc" };
+
 export interface InquiryTable {
   columns: PropItem[];
-  rows: Array<{ label: string; cells: string[]; sortKeys: Array<number | string | null> }>;
+  /** Uma linha por referência. sortKeys segue as colunas: peça, quantidade, propriedades. */
+  rows: Array<{ label: string; quantity: number; cells: string[]; sortKeys: Array<number | string | null> }>;
+  /** Número de objetos selecionados, já somado por todas as linhas. */
+  totalQuantity: number;
   totalLabel: string;
   totalCells: string[];
 }
@@ -145,23 +151,36 @@ function cellText(object: InquiredObject, item: PropItem, showUnits: boolean): s
 }
 
 export function buildInquiryTable(objects: InquiredObject[], columns: PropItem[], showUnits: boolean): InquiryTable {
-  const rows = objects.map((object) => {
-    const cells = columns.map((column) => cellText(object, column, showUnits));
-    const sortKeys: Array<number | string | null> = [
-      objectTableLabel(object),
-      ...cells.map((cell) => parseQuantity(cell)?.value ?? (cell === "—" ? null : cell)),
-    ];
-    return { label: objectTableLabel(object), cells, sortKeys };
-  });
+  const pieces = objects.map((object) => ({
+    label: objectTableLabel(object),
+    cells: columns.map((column) => cellText(object, column, showUnits)),
+  }));
+  // Valores diferentes na mesma referência ficam em linhas separadas, para não esconder nenhum.
+  const groups = new Map<string, { label: string; cells: string[]; quantity: number }>();
+  for (const piece of pieces) {
+    const key = JSON.stringify([piece.label, ...piece.cells]);
+    const group = groups.get(key);
+    if (group) group.quantity += 1;
+    else groups.set(key, { ...piece, quantity: 1 });
+  }
+  const rows = [...groups.values()].map((group) => ({
+    ...group,
+    sortKeys: [
+      group.label,
+      group.quantity,
+      ...group.cells.map((cell) => parseQuantity(cell)?.value ?? (cell === "—" ? null : cell)),
+    ],
+  }));
   const totalCells = columns.map((_, index) => {
-    const quantities = rows.map((row) => parseQuantity(row.cells[index] ?? ""));
+    const quantities = pieces.map((piece) => parseQuantity(piece.cells[index] ?? ""));
     if (quantities.every((quantity) => quantity == null)) return "";
     return sumQuantities(quantities);
   });
   return {
     columns,
     rows,
-    totalLabel: `${rows.length} ${rows.length === 1 ? "peça" : "peças"}`,
+    totalQuantity: pieces.length,
+    totalLabel: `${pieces.length} ${pieces.length === 1 ? "peça" : "peças"}`,
     totalCells,
   };
 }
@@ -170,15 +189,20 @@ export function sortInquiryTable(table: InquiryTable, column: number, direction:
   const rows = [...table.rows].sort((left, right) => {
     const a = left.sortKeys[column] ?? null;
     const b = right.sortKeys[column] ?? null;
-    if (a == null && b == null) return 0;
+    if (a == null && b == null) return compareLabels(left.label, right.label);
     if (a == null) return 1;
     if (b == null) return -1;
     const compared = typeof a === "number" && typeof b === "number"
       ? a - b
       : String(a).localeCompare(String(b), "pt-PT", { numeric: true, sensitivity: "base" });
+    if (compared === 0) return compareLabels(left.label, right.label);
     return direction === "asc" ? compared : -compared;
   });
   return { ...table, rows };
+}
+
+function compareLabels(a: string, b: string): number {
+  return a.localeCompare(b, "pt-PT", { numeric: true, sensitivity: "base" });
 }
 
 export function columnHeading(column: PropItem, columns: readonly PropItem[]): string {
@@ -187,12 +211,12 @@ export function columnHeading(column: PropItem, columns: readonly PropItem[]): s
 }
 
 export function inquiryTableToCsv(table: InquiryTable): string {
-  const header = ["Peça", ...table.columns.map((column) => columnHeading(column, table.columns))];
+  const header = ["Peça", "Quantidade", ...table.columns.map((column) => columnHeading(column, table.columns))];
   const lines = [header.map((cell) => csvCell(cell)).join(";")];
   for (const row of table.rows) {
-    lines.push([csvCell(row.label), ...row.cells.map((cell) => csvCell(cell === "—" ? "" : cell))].join(";"));
+    lines.push([csvCell(row.label), String(row.quantity), ...row.cells.map((cell) => csvCell(cell === "—" ? "" : cell))].join(";"));
   }
-  lines.push([csvCell(`Total · ${table.totalLabel}`), ...table.totalCells.map((cell) => csvCell(cell))].join(";"));
+  lines.push([csvCell(`Total · ${table.totalLabel}`), String(table.totalQuantity), ...table.totalCells.map((cell) => csvCell(cell))].join(";"));
   return `\uFEFF${lines.join("\r\n")}\r\n`;
 }
 
