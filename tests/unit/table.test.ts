@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { toCsv } from "../../src/domain/csv";
 import { formatNumberPt, formatValue } from "../../src/domain/format";
 import { columnsToItems, filterItems, toInquiredObject } from "../../src/domain/properties";
-import { parseLocaleNumber, parseQuantity, sortInquiryTable, sumQuantities, buildInquiryTable, objectTableLabel } from "../../src/domain/table";
+import { DEFAULT_TABLE_SORT, inquiryTableToCsv, parseLocaleNumber, parseQuantity, sortInquiryTable, sumQuantities, buildInquiryTable, objectTableLabel } from "../../src/domain/table";
 import { PropertyType, type InquiredObject, type Property, type RawObject } from "../../src/domain/types";
 
 const SCREENSHOT_LENGTHS_MM = [
@@ -117,11 +117,50 @@ describe("tabela por peça", () => {
     expect(table.totalLabel).toBe("2 peças");
     expect(table.totalCells[0]).toBe("417,6 kg");
     expect(table.totalCells[1]).toBe("5,56 m²");
-    const sorted = sortInquiryTable(table, 1, "asc");
+    const sorted = sortInquiryTable(table, 2, "asc");
     expect(sorted.rows[0].label).toContain("Pilar");
     const csv = toCsv(objects, columns, true);
-    expect(csv.startsWith("\uFEFFPeça;Peso;Área\r\n")).toBe(true);
-    expect(csv).toContain("Total · 2 peças;417,6 kg;5,56 m²\r\n");
+    expect(csv.startsWith("\uFEFFPeça;Quantidade;Peso;Área\r\n")).toBe(true);
+    expect(csv).toContain("Total · 2 peças;2;417,6 kg;5,56 m²\r\n");
+  });
+
+  it("agrupa a mesma referência, conta as peças e ordena pela primeira propriedade", () => {
+    const objects = [
+      piece("PROFIL L", "00-5551-2000", 42.1, "1 m²"),
+      piece("PROFIL L", "00-5550-2032", 84.7, "2 m²"),
+      piece("PROFIL L", "00-5551-2000", 42.1, "1 m²"),
+      piece("PROFIL L", "00-5550-2020", 97.3, "3 m²"),
+      piece("PROFIL L", "00-5551-2000", 42.1, "1 m²"),
+    ];
+    const columns = columnsToItems([
+      { field: "Identificação.Conjunto", label: "Conjunto" },
+      { field: "Quantidades.Peso", label: "Peso" },
+    ]);
+    const table = sortInquiryTable(
+      buildInquiryTable(objects, columns, true), DEFAULT_TABLE_SORT.index, DEFAULT_TABLE_SORT.direction,
+    );
+    expect(table.rows.map((row) => [row.quantity, ...row.cells])).toEqual([
+      [1, "00-5550-2020", "97,3 kg"],
+      [1, "00-5550-2032", "84,7 kg"],
+      [3, "00-5551-2000", "42,1 kg"],
+    ]);
+    expect(table.totalQuantity).toBe(5);
+    expect(table.totalLabel).toBe("5 peças");
+    expect(table.totalCells).toEqual(["", "308,3 kg"]);
+    const csv = inquiryTableToCsv(table);
+    expect(csv).toContain("PROFIL L · 00-5551-2000;3;00-5551-2000;42,1 kg\r\n");
+    expect(csv).toContain("Total · 5 peças;5;;308,3 kg\r\n");
+    expect(sortInquiryTable(table, 1, "desc").rows[0].quantity).toBe(3);
+  });
+
+  it("separa a mesma referência quando os valores diferem", () => {
+    const objects = [
+      piece("Viga", "V1", 10, "1 m²"), piece("Viga", "V1", 12, "1 m²"), piece("Viga", "V1", 10, "1 m²"),
+    ];
+    const columns = columnsToItems([{ field: "Quantidades.Peso", label: "Peso" }]);
+    const table = buildInquiryTable(objects, columns, true);
+    expect(table.rows.map((row) => [row.quantity, row.cells[0]])).toEqual([[2, "10 kg"], [1, "12 kg"]]);
+    expect(table.totalCells).toEqual(["32 kg"]);
   });
 
   it("soma os dez LENGTH_NET da captura e exporta o mesmo total no CSV", () => {
@@ -136,15 +175,15 @@ describe("tabela por peça", () => {
       "354,379 mm",
       "104,022 mm",
       "3\u00a0152,765 mm",
-      "3\u00a0152,765 mm",
       "285,931 mm",
       "2\u00a0441,503 mm",
     ]);
+    expect(table.rows.map((row) => row.quantity)).toEqual([1, 1, 1, 1, 1, 1, 2, 1, 1]);
     expect(table.totalLabel).toBe("10 peças");
     expect(table.totalCells).toEqual(["19\u00a0721,942 mm"]);
     const csv = toCsv(objects, columns, true);
-    expect(csv).toContain("Total · 10 peças;19\u00a0721,942 mm\r\n");
-    const sorted = sortInquiryTable(table, 1, "asc");
+    expect(csv).toContain("Total · 10 peças;10;19\u00a0721,942 mm\r\n");
+    const sorted = sortInquiryTable(table, 2, "asc");
     expect(sorted.rows.map((row) => row.cells[0])).toEqual([
       "104,022 mm",
       "285,931 mm",
@@ -152,7 +191,6 @@ describe("tabela por peça", () => {
       "1\u00a0130,121 mm",
       "1\u00a0219,391 mm",
       "2\u00a0441,503 mm",
-      "3\u00a0152,765 mm",
       "3\u00a0152,765 mm",
       "3\u00a0881,5 mm",
       "3\u00a0999,565 mm",
@@ -184,7 +222,7 @@ describe("tabela por peça", () => {
     const filteredTable = buildInquiryTable(objects, filtered, true);
     expect(filteredTable.totalLabel).toBe("3 peças");
     expect(filteredTable.totalCells).toEqual(["458,401 mm"]);
-    expect(toCsv(objects, filtered, true)).toContain("Total · 3 peças;458,401 mm\r\n");
+    expect(toCsv(objects, filtered, true)).toContain("Total · 3 peças;3;458,401 mm\r\n");
   });
 });
 
