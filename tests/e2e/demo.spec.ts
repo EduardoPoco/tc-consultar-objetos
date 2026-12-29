@@ -113,7 +113,7 @@ test("filtra a tabela e exporta CSV compatível com o Excel", async ({ page }) =
   const path = await download.path();
   const csv = fs.readFileSync(path!, "utf8");
   expect(csv.charCodeAt(0)).toBe(0xfeff);
-  expect(csv).toContain("Peça;Grau\r\n");
+  expect(csv).toContain("Peça;Quantidade;Grau\r\n");
   expect(csv).toContain("S275JR");
   expect(csv).toContain("Total · 2 peças");
   expect(csv).not.toContain("HEA200");
