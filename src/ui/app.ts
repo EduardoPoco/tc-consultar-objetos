@@ -1,4 +1,4 @@
-import { buildInquiryTable, columnHeading, inquiryTableToCsv, sortInquiryTable } from "../domain/table";
+import { DEFAULT_TABLE_SORT, buildInquiryTable, columnHeading, inquiryTableToCsv, sortInquiryTable } from "../domain/table";
 import { applyFabrication, buildDataset, type FabricationDataset, type SavedMapping, type SheetTable } from "../domain/fabric";
 import { planColors, type ColorScale, type LegendStop } from "../domain/palette";
 import { clearDataset, loadDataset, loadMappings, saveDataset, saveMappings } from "../domain/fabricStore";
@@ -462,10 +462,10 @@ export async function startApp(root: HTMLElement, host: ViewerHost): Promise<voi
       if (action === "sort-table") {
         const index = Number(target.closest<HTMLElement>("[data-col]")?.dataset.col);
         if (Number.isFinite(index)) {
-          const current = state.tableSort;
+          const current = state.tableSort ?? DEFAULT_TABLE_SORT;
           state.tableSort = {
             index,
-            direction: current?.index === index && current.direction === "asc" ? "desc" : "asc",
+            direction: current.index === index && current.direction === "asc" ? "desc" : "asc",
           };
           sync();
         }
@@ -1013,8 +1013,8 @@ function paintActions(root: HTMLElement, state: UiState, objectCount: number, is
 
 function presentedTable(objects: InquiredObject[], columns: PropItem[], state: UiState) {
   const table = buildInquiryTable(objects, columns, state.settings.showUnits);
-  if (!state.tableSort) return table;
-  return sortInquiryTable(table, state.tableSort.index, state.tableSort.direction);
+  const sort = state.tableSort ?? DEFAULT_TABLE_SORT;
+  return sortInquiryTable(table, sort.index, sort.direction);
 }
 
 function paintTable(root: HTMLElement, state: UiState, objects: InquiredObject[]): void {
@@ -1027,7 +1027,7 @@ function paintTable(root: HTMLElement, state: UiState, objects: InquiredObject[]
     setHtml(head, "");
     setHtml(body, "");
     table.hidden = true;
-    empty.textContent = "Selecione objetos para preencher a tabela. Cada peça fica numa linha.";
+    empty.textContent = "Selecione objetos para preencher a tabela. As peças iguais ficam numa linha, com a quantidade.";
     return;
   }
   const columns = visibleRows(state, objects);
@@ -1044,21 +1044,25 @@ function paintTable(root: HTMLElement, state: UiState, objects: InquiredObject[]
   state.tablePage = page;
   const start = page * TABLE_PAGE_SIZE;
   const visible = inquiry.rows.slice(start, start + TABLE_PAGE_SIZE);
-  const arrow = (index: number) => state.tableSort?.index === index ? (state.tableSort.direction === "asc" ? " ↑" : " ↓") : "";
+  const sort = state.tableSort ?? DEFAULT_TABLE_SORT;
+  const arrow = (index: number) => sort.index === index ? (sort.direction === "asc" ? " ↑" : " ↓") : "";
   table.hidden = false;
   empty.textContent = inquiry.rows.length > TABLE_PAGE_SIZE
-    ? `Página ${page + 1} de ${pageCount}. O total soma as ${inquiry.rows.length} peças, não só as linhas desta página.`
+    ? `Página ${page + 1} de ${pageCount}. O total soma as ${inquiry.totalQuantity} peças, não só as linhas desta página.`
     : "";
   setHtml(head, `<tr>
     <th scope="col"><button type="button" data-action="sort-table" data-col="0">Peça${arrow(0)}</button></th>
-    ${inquiry.columns.map((column, index) => `<th scope="col"><button type="button" data-action="sort-table" data-col="${index + 1}">${escapeHtml(columnHeading(column, inquiry.columns))}${arrow(index + 1)}</button></th>`).join("")}
+    <th scope="col"><button type="button" data-action="sort-table" data-col="1">Qt${arrow(1)}</button></th>
+    ${inquiry.columns.map((column, index) => `<th scope="col"><button type="button" data-action="sort-table" data-col="${index + 2}">${escapeHtml(columnHeading(column, inquiry.columns))}${arrow(index + 2)}</button></th>`).join("")}
   </tr>`);
   setHtml(body, `${visible.map((row) => `<tr data-testid="linha-objeto">
     <th scope="row">${escapeHtml(row.label)}</th>
+    <td>${row.quantity}</td>
     ${row.cells.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}
   </tr>`).join("")}
   <tr data-testid="linha-total" class="total-row">
     <th scope="row">Total · ${escapeHtml(inquiry.totalLabel)}</th>
+    <td>${inquiry.totalQuantity}</td>
     ${inquiry.totalCells.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}
   </tr>`);
   const pager = root.querySelector("#table-pager");
@@ -1268,7 +1272,7 @@ function shell(host: ViewerHost): string {
           </label>
           <button type="button" class="primary" id="export" data-action="export" data-testid="exportar">Exportar CSV</button>
         </div>
-        <p class="hint">Uma linha por peça e uma coluna por propriedade. A última linha soma todos os objetos selecionados. O CSV inclui o total. Clique no cabeçalho para ordenar.</p>
+        <p class="hint">Uma linha por referência, com a quantidade de peças selecionadas (Qt) e os valores de cada peça. Se a mesma referência tiver valores diferentes, fica em linhas separadas. A última linha soma todos os objetos selecionados. O CSV inclui o total. Clique no cabeçalho para ordenar.</p>
         <div id="table-pager"></div>
         <div id="table-scroll" class="table-scroll">
           <table data-testid="tabela">
